@@ -57,6 +57,8 @@ jobs:
           APP_LABEL: ${{ inputs.app_name }}
           APP_PACKAGE: ${{ inputs.package_name }}
           APP_COLOR: ${{ inputs.app_color }}
+          ADMOB_APP_ID_INPUT: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_REWARDED_AD_UNIT_ID_INPUT: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
         run: |
           set -euo pipefail
           [[ "$SITE_URL" =~ ^https://[^[:space:]]+$ ]] || { echo "Use a valid HTTPS website URL"; exit 1; }
@@ -76,6 +78,8 @@ jobs:
           PKG="$PACKAGE_INPUT"
           URL="$URL_INPUT"
           COLOR="$COLOR_INPUT"
+          ADMOB_APP_ID="${ADMOB_APP_ID_INPUT:-ca-app-pub-3940256099942544~3347511713}"
+          ADMOB_REWARDED_AD_UNIT_ID="${ADMOB_REWARDED_AD_UNIT_ID_INPUT:-ca-app-pub-3940256099942544/5224354917}"
           PKG_PATH=$(echo $PKG | tr '.' '/')
 
           mkdir -p /tmp/webviewapp
@@ -131,6 +135,7 @@ jobs:
           dependencies {
               implementation 'androidx.appcompat:appcompat:1.6.1'
               implementation 'androidx.webkit:webkit:1.8.0'
+              implementation 'com.google.android.gms:play-services-ads:23.6.0'
           }
           EOF
 
@@ -144,6 +149,7 @@ jobs:
                   android:label="$APP_NAME"
                   android:theme="@style/AppTheme"
                   android:usesCleartextTraffic="true">
+                  <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="__ADMOB_APP_ID__"/>
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
@@ -178,17 +184,29 @@ jobs:
           import android.webkit.DownloadListener;
           import android.webkit.MimeTypeMap;
           import android.webkit.URLUtil;
+          import android.webkit.JavascriptInterface;
+          import com.google.android.gms.ads.AdError;
+          import com.google.android.gms.ads.AdRequest;
+          import com.google.android.gms.ads.FullScreenContentCallback;
+          import com.google.android.gms.ads.LoadAdError;
+          import com.google.android.gms.ads.MobileAds;
+          import com.google.android.gms.ads.rewarded.RewardedAd;
+          import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+          import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions;
           import android.widget.Toast;
           import java.nio.charset.StandardCharsets;
 
           public class MainActivity extends Activity {
               private static final int FILE_PICKER = 4101;
+              private static final String REWARDED_AD_UNIT_ID = "__ADMOB_REWARDED_AD_UNIT_ID__";
               private WebView webView;
               private ValueCallback<Uri[]> fileCallback;
 
               @Override public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   webView = new WebView(this);
+                  webView.addJavascriptInterface(new RewardedAdsBridge(), "Repo2APKAds");
+                  MobileAds.initialize(this, status -> {});
                   setContentView(webView);
                   WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
@@ -256,6 +274,46 @@ jobs:
                   if (savedInstanceState == null) webView.loadUrl(target); else webView.restoreState(savedInstanceState);
               }
 
+              private final class RewardedAdsBridge {
+                  @JavascriptInterface public void showRewardedAd(String sessionId) {
+                      if (sessionId == null || !sessionId.matches("[0-9a-fA-F-]{36}")) {
+                          sendRewardResult(false);
+                          return;
+                      }
+                      runOnUiThread(() -> RewardedAd.load(MainActivity.this, REWARDED_AD_UNIT_ID,
+                          new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+                              @Override public void onAdLoaded(RewardedAd ad) {
+                                  ServerSideVerificationOptions options = new ServerSideVerificationOptions.Builder()
+                                      .setCustomData(sessionId).build();
+                                  ad.setServerSideVerificationOptions(options);
+                                  final boolean[] earned = {false};
+                                  ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                                      @Override public void onAdDismissedFullScreenContent() {
+                                          if (!earned[0]) sendRewardResult(false);
+                                      }
+                                      @Override public void onAdFailedToShowFullScreenContent(AdError error) {
+                                          sendRewardResult(false);
+                                      }
+                                  });
+                                  ad.show(MainActivity.this, rewardItem -> {
+                                      earned[0] = true;
+                                      sendRewardResult(true);
+                                  });
+                              }
+                              @Override public void onAdFailedToLoad(LoadAdError error) {
+                                  sendRewardResult(false);
+                              }
+                          }));
+                  }
+              }
+
+              private void sendRewardResult(boolean earned) {
+                  runOnUiThread(() -> {
+                      if (webView != null) webView.evaluateJavascript(
+                          "window.repo2apkRewardedAdResult && window.repo2apkRewardedAdResult(" + earned + ")", null);
+                  });
+              }
+
               @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
                   super.onActivityResult(requestCode, resultCode, data);
                   if (requestCode == FILE_PICKER && fileCallback != null) {
@@ -287,7 +345,8 @@ jobs:
               }
           }
           JAVA
-          sed -i "s|__PACKAGE__|$PKG|; s|__URL_B64__|$URL_B64|" app/src/main/java/$PKG_PATH/MainActivity.java
+          sed -i "s|__PACKAGE__|$PKG|; s|__URL_B64__|$URL_B64|; s|__ADMOB_APP_ID__|$ADMOB_APP_ID|; s|__ADMOB_REWARDED_AD_UNIT_ID__|$ADMOB_REWARDED_AD_UNIT_ID|" app/src/main/java/$PKG_PATH/MainActivity.java
+          sed -i "s|__ADMOB_APP_ID__|$ADMOB_APP_ID|" app/src/main/AndroidManifest.xml
 
 
           cat > app/src/main/res/values/colors.xml << EOF
