@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       website_url:
-        description: 'Website URL to convert (e.g. https://google.com)'
+        description: 'GitHub Pages URL or another HTTPS website to convert'
         required: true
+        default: 'https://lawalfataikola123.github.io/Repo2apk2/'
       app_name:
         description: 'App Name'
         required: true
@@ -210,7 +211,7 @@ jobs:
                   MobileAds.initialize(this, status -> {});
                   if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                       WebViewCompat.addWebMessageListener(webView, "Repo2APKAds",
-                          Collections.singleton("https://repo2apky.netlify.app"),
+                          Collections.singleton("https://lawalfataikola123.github.io"),
                           (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
                               if (isMainFrame) showRewardedAd(message.getData());
                           });
