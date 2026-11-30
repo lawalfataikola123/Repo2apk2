@@ -84,7 +84,7 @@ export default function PaymentPanel() {
   };
 
   const watchRewardedAd = async () => {
-    if (!window.Repo2APKAds?.showRewardedAd) {
+    if (!window.Repo2APKAds?.postMessage) {
       setError('Rewarded ads work in the Repo2APK Android app. Open this page in the app to watch an ad.');
       return;
     }
