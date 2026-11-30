@@ -73,6 +73,8 @@ jobs:
           PACKAGE_INPUT: ${{ inputs.package_name }}
           URL_INPUT: ${{ inputs.website_url }}
           COLOR_INPUT: ${{ inputs.app_color }}
+          ADMOB_APP_ID_INPUT: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_REWARDED_AD_UNIT_ID_INPUT: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
         run: |
           APP_NAME="$APP_NAME_INPUT"
           PKG="$PACKAGE_INPUT"
