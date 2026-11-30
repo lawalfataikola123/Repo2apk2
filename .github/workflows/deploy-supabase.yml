@@ -65,6 +65,8 @@ jobs:
           REPO2APK_GENERATION_PRICE: ${{ secrets.REPO2APK_GENERATION_PRICE }}
           REPO2APK_GENERATION_CURRENCY: ${{ secrets.REPO2APK_GENERATION_CURRENCY }}
           ADMOB_REWARDED_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
+          FLUTTERWAVE_SECRET_KEY: ${{ secrets.FLUTTERWAVE_SECRET_KEY }}
+          FLUTTERWAVE_WEBHOOK_HASH: ${{ secrets.FLUTTERWAVE_WEBHOOK_HASH }}
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || (echo "Missing SUPABASE_ACCESS_TOKEN secret" && exit 1)
           test -n "$SUPABASE_PROJECT_REF" || (echo "Missing SUPABASE_PROJECT_REF secret" && exit 1)
@@ -73,6 +75,8 @@ jobs:
           [ -z "$REPO2APK_GENERATION_PRICE" ] || printf 'REPO2APK_GENERATION_PRICE=%s\n' "$REPO2APK_GENERATION_PRICE" >> /tmp/repo2apk-function-secrets.env
           [ -z "$REPO2APK_GENERATION_CURRENCY" ] || printf 'REPO2APK_GENERATION_CURRENCY=%s\n' "$REPO2APK_GENERATION_CURRENCY" >> /tmp/repo2apk-function-secrets.env
           [ -z "$ADMOB_REWARDED_AD_UNIT_ID" ] || printf 'ADMOB_REWARDED_AD_UNIT_ID=%s\n' "$ADMOB_REWARDED_AD_UNIT_ID" >> /tmp/repo2apk-function-secrets.env
+          [ -z "$FLUTTERWAVE_SECRET_KEY" ] || printf 'FLUTTERWAVE_SECRET_KEY=%s\n' "$FLUTTERWAVE_SECRET_KEY" >> /tmp/repo2apk-function-secrets.env
+          [ -z "$FLUTTERWAVE_WEBHOOK_HASH" ] || printf 'FLUTTERWAVE_WEBHOOK_HASH=%s\n' "$FLUTTERWAVE_WEBHOOK_HASH" >> /tmp/repo2apk-function-secrets.env
           supabase secrets set --env-file /tmp/repo2apk-function-secrets.env --project-ref "$SUPABASE_PROJECT_REF"
           rm -f /tmp/repo2apk-function-secrets.env
           supabase functions deploy repo2apk-api --project-ref "$SUPABASE_PROJECT_REF"
