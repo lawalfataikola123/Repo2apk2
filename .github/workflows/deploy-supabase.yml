@@ -26,13 +26,13 @@ jobs:
 
       - name: Apply generation-credit migrations through Supabase Management API
         env:
-          SUPABASE_MIGRATIONS_ACCESS_TOKEN: ${{ secrets.SUPABASE_MIGRATIONS_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: siubmhtduzortpftmmix
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_MIGRATIONS_ACCESS_TOKEN" || (echo "Missing SUPABASE_MIGRATIONS_ACCESS_TOKEN. Add a Supabase PAT with Database Migrations read/write access as a GitHub Actions secret." && exit 1)
+          test -n "$SUPABASE_ACCESS_TOKEN" || (echo "Missing SUPABASE_ACCESS_TOKEN GitHub Actions secret." && exit 1)
           api="https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/migrations"
-          applied="$(curl --fail --silent --show-error --header "Authorization: Bearer $SUPABASE_MIGRATIONS_ACCESS_TOKEN" "$api")"
+          applied="$(curl --fail --silent --show-error --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$api")"
 
           apply_migration() {
             file="$1"
@@ -44,24 +44,29 @@ jobs:
             query="$(cat "$file")"
             payload="$(jq -n --arg query "$query" --arg name "$name" '{query: $query, name: $name}')"
             curl --fail --silent --show-error --request POST "$api" \
-              --header "Authorization: Bearer $SUPABASE_MIGRATIONS_ACCESS_TOKEN" \
+              --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
               --header "Content-Type: application/json" \
               --data "$payload"
-            applied="$(curl --fail --silent --show-error --header "Authorization: Bearer $SUPABASE_MIGRATIONS_ACCESS_TOKEN" "$api")"
+            applied="$(curl --fail --silent --show-error --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$api")"
             echo "Applied migration: $name"
           }
 
+          apply_migration "supabase/migrations/202611260001_repo2apk_entitlements.sql" "repo2apk_entitlements"
+          apply_migration "supabase/migrations/202611270001_repo2apk_payment_orders.sql" "repo2apk_payment_orders"
           apply_migration "supabase/migrations/202611300001_repo2apk_generation_credits.sql" "repo2apk_generation_credits"
           apply_migration "supabase/migrations/202611300002_repo2apk_admob_ssv.sql" "repo2apk_admob_ssv"
+          apply_migration "supabase/migrations/202611300003_repo2apk_builds.sql" "repo2apk_builds"
 
       - name: Set Repo2APK function secret and deploy functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_PROJECT_REF: siubmhtduzortpftmmix
           REPO2APK_GITHUB_TOKEN: ${{ secrets.REPO2APK_GITHUB_TOKEN }}
           REPO2APK_GENERATION_PRICE: ${{ secrets.REPO2APK_GENERATION_PRICE }}
           REPO2APK_GENERATION_CURRENCY: ${{ secrets.REPO2APK_GENERATION_CURRENCY }}
           ADMOB_REWARDED_AD_UNIT_ID: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
+          FLUTTERWAVE_SECRET_KEY: ${{ secrets.FLUTTERWAVE_SECRET_KEY }}
+          FLUTTERWAVE_WEBHOOK_HASH: ${{ secrets.FLUTTERWAVE_WEBHOOK_HASH }}
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || (echo "Missing SUPABASE_ACCESS_TOKEN secret" && exit 1)
           test -n "$SUPABASE_PROJECT_REF" || (echo "Missing SUPABASE_PROJECT_REF secret" && exit 1)
@@ -70,6 +75,8 @@ jobs:
           [ -z "$REPO2APK_GENERATION_PRICE" ] || printf 'REPO2APK_GENERATION_PRICE=%s\n' "$REPO2APK_GENERATION_PRICE" >> /tmp/repo2apk-function-secrets.env
           [ -z "$REPO2APK_GENERATION_CURRENCY" ] || printf 'REPO2APK_GENERATION_CURRENCY=%s\n' "$REPO2APK_GENERATION_CURRENCY" >> /tmp/repo2apk-function-secrets.env
           [ -z "$ADMOB_REWARDED_AD_UNIT_ID" ] || printf 'ADMOB_REWARDED_AD_UNIT_ID=%s\n' "$ADMOB_REWARDED_AD_UNIT_ID" >> /tmp/repo2apk-function-secrets.env
+          [ -z "$FLUTTERWAVE_SECRET_KEY" ] || printf 'FLUTTERWAVE_SECRET_KEY=%s\n' "$FLUTTERWAVE_SECRET_KEY" >> /tmp/repo2apk-function-secrets.env
+          [ -z "$FLUTTERWAVE_WEBHOOK_HASH" ] || printf 'FLUTTERWAVE_WEBHOOK_HASH=%s\n' "$FLUTTERWAVE_WEBHOOK_HASH" >> /tmp/repo2apk-function-secrets.env
           supabase secrets set --env-file /tmp/repo2apk-function-secrets.env --project-ref "$SUPABASE_PROJECT_REF"
           rm -f /tmp/repo2apk-function-secrets.env
           supabase functions deploy repo2apk-api --project-ref "$SUPABASE_PROJECT_REF"

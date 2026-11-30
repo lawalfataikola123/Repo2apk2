@@ -1,5 +1,5 @@
 -- Repo2APK paid-plan entitlement records.
--- Run in the Supabase SQL Editor for project zrxfvgujugfhsltlhzem.
+-- Applied automatically to the Repo2APK2 Supabase project.
 create table if not exists public.repo2apk_entitlements (
   user_id uuid primary key references auth.users(id) on delete cascade,
   lifetime boolean not null default false,

@@ -2,7 +2,7 @@ name: Frontend Build Check
 
 on:
   push:
-    branches: [main]
+    branches: [main, setup/new-supabase-project]
     paths:
       - "client/**"
       - "netlify.toml"

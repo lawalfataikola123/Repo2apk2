@@ -19,6 +19,11 @@ export default function PaymentPanel() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    const adBridge = window.Repo2APKAds;
+    if (adBridge?.setAdFree) adBridge.setAdFree(session ? entitlement?.active !== false : false);
+  }, [entitlement?.active, session]);
+
   const loadWallet = useCallback(async () => {
     if (!authApi.getSession()) { setWallet(null); return null; }
     try {
@@ -32,7 +37,11 @@ export default function PaymentPanel() {
   }, []);
 
   const loadEntitlement = useCallback(async () => {
-    if (!authApi.getSession()) { setEntitlement(null); setWallet(null); return; }
+    if (!authApi.getSession()) {
+      setEntitlement(null);
+      setWallet(null);
+      return;
+    }
     try {
       const result = await paymentApi.getEntitlement();
       setEntitlement(result.entitlement);
@@ -83,9 +92,11 @@ export default function PaymentPanel() {
     } catch (e) { setError(e.message); setBusy(''); }
   };
 
-  const watchRewardedAd = async () => {
-    if (!window.Repo2APKAds?.postMessage) {
-      setError('Rewarded ads work in the Repo2APK Android app. Open this page in the app to watch an ad.');
+  const watchRewardedAd = async (format = 'rewarded') => {
+    const bridge = window.Repo2APKAds;
+    const bridgeMethod = format === 'rewarded-interstitial' ? bridge?.postRewardedInterstitial : bridge?.postMessage;
+    if (!bridgeMethod) {
+      setError('Rewarded ads are available in the Repo2APK Android app. Open this site in the app to watch one.');
       return;
     }
     setBusy('ad'); setError(''); setMessage('');
@@ -117,7 +128,8 @@ export default function PaymentPanel() {
         setBusy('');
         delete window.repo2apkRewardedAdResult;
       };
-      window.Repo2APKAds.postMessage(adSession.sessionId);
+      if (format === 'rewarded-interstitial') bridge.postRewardedInterstitial(adSession.sessionId);
+      else bridge.postMessage(adSession.sessionId);
     } catch (e) {
       setError(e.message);
       setBusy('');
@@ -178,10 +190,17 @@ export default function PaymentPanel() {
             <span className="flex items-center gap-2"><CreditCard size={15}/>Pay for 1 generation</span>
             <span className="flex items-center gap-2">{generationPlan ? money(generationPlan.amount, generationPlan.currency) : 'Loading…'} {busy === 'generation' && <Loader2 size={14} className="animate-spin"/>}</span>
           </button>
-          <button type="button" onClick={watchRewardedAd} disabled={!!busy} className="btn-secondary w-full flex items-center justify-between gap-3 text-sm">
-            <span className="flex items-center gap-2"><Gift size={15}/>Watch ad for 1 generation</span>
-            {busy === 'ad' && <Loader2 size={14} className="animate-spin"/>}
-          </button>
+          {!entitlement?.active && (
+            <>
+              <button type="button" onClick={() => watchRewardedAd('rewarded')} disabled={!!busy} className="btn-secondary w-full flex items-center justify-between gap-3 text-sm">
+                <span className="flex items-center gap-2"><Gift size={15}/>Watch rewarded ad for 1 generation</span>
+                {busy === 'ad' && <Loader2 size={14} className="animate-spin"/>}
+              </button>
+              <button type="button" onClick={() => watchRewardedAd('rewarded-interstitial')} disabled={!!busy} className="btn-secondary w-full flex items-center justify-between gap-3 text-sm">
+                <span className="flex items-center gap-2"><Gift size={15}/>Watch rewarded interstitial for 1 generation</span>
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -194,7 +213,7 @@ export default function PaymentPanel() {
         ))}
       </div>
       {!session && <p className="text-[11px] text-gray-500">Sign in or create an account to use free builds, purchase credits, or watch a rewarded ad.</p>}
-      {entitlement?.lifetime && <p className="text-xs text-neon-green">Lifetime plan active. You can build without generation credits.</p>}
+      {entitlement?.active && <p className="text-xs text-neon-green">Paid access active. Standard ads and rewarded-ad prompts are disabled.</p>}
       {message && <p className="text-xs text-neon-green">{message}</p>}
       {error && <p className="text-xs text-red-400">{error}</p>}
       <p className="text-[11px] text-gray-600">Flutterwave payments are verified server-side. AdMob credits are granted only after a verified rewarded-ad callback.</p>
