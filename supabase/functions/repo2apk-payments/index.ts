@@ -14,6 +14,59 @@ const plans = {
   lifetime: { id: "lifetime", name: "Lifetime", amount: 20, currency: "USD", durationDays: null },
 };
 const clientUrl = "https://repo2apky.netlify.app";
+const generationPrice = Number(Deno.env.get("REPO2APK_GENERATION_PRICE") || "1.00");
+const generationCurrency = Deno.env.get("REPO2APK_GENERATION_CURRENCY") || "USD";
+let admobKeysCache: { fetchedAt: number; keys: Array<{ keyId: number; base64: string }> } | null = null;
+
+function base64UrlBytes(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+}
+function derEcdsaToRaw(signature: Uint8Array): Uint8Array {
+  let offset = 2;
+  if (signature[1] & 0x80) offset = 2 + (signature[1] & 0x7f);
+  if (signature[offset++] !== 0x02) throw new Error("Invalid ECDSA signature");
+  const rLen = signature[offset++];
+  let r = signature.slice(offset, offset + rLen); offset += rLen;
+  if (signature[offset++] !== 0x02) throw new Error("Invalid ECDSA signature");
+  const sLen = signature[offset++];
+  let s = signature.slice(offset, offset + sLen);
+  while (r.length > 32 && r[0] === 0) r = r.slice(1);
+  while (s.length > 32 && s[0] === 0) s = s.slice(1);
+  if (r.length > 32 || s.length > 32) throw new Error("Invalid ECDSA integer size");
+  const raw = new Uint8Array(64);
+  raw.set(r, 32 - r.length); raw.set(s, 64 - s.length);
+  return raw;
+}
+async function getAdmobKey(keyId: number): Promise<CryptoKey> {
+  if (!admobKeysCache || Date.now() - admobKeysCache.fetchedAt > 6 * 60 * 60 * 1000) {
+    const response = await fetch("https://www.gstatic.com/admob/reward/verifier-keys.json");
+    if (!response.ok) throw new Error("Could not retrieve AdMob verification keys");
+    const data = await response.json();
+    admobKeysCache = { fetchedAt: Date.now(), keys: data.keys || [] };
+  }
+  const item = admobKeysCache.keys.find((key) => Number(key.keyId) === keyId);
+  if (!item?.base64) throw new Error("Unknown AdMob verification key");
+  return await crypto.subtle.importKey("spki", base64UrlBytes(item.base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+}
+async function verifyAdmobCallback(url: URL): Promise<boolean> {
+  const query = url.search.slice(1);
+  const signatureIndex = query.lastIndexOf("&signature=");
+  if (signatureIndex < 0 || !query.endsWith("&key_id=") && !query.includes("&key_id=")) return false;
+  const signedData = query.slice(0, signatureIndex);
+  const params = url.searchParams;
+  const signature = params.get("signature") || "";
+  const keyId = Number(params.get("key_id"));
+  if (!signature || !Number.isInteger(keyId) || !signedData) return false;
+  const key = await getAdmobKey(keyId);
+  return await crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" },
+    key,
+    derEcdsaToRaw(base64UrlBytes(signature)),
+    new TextEncoder().encode(signedData),
+  );
+}
 
 function safeEqual(a: string | null, b: string | null) {
   if (!a || !b || a.length !== b.length) return false;
@@ -36,6 +89,27 @@ Deno.serve(async (req) => {
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const url = new URL(req.url);
   const action = url.searchParams.get("action") || (req.method === "POST" ? "": "");
+
+  if (action === "admob-ssv" && req.method === "GET") {
+    try {
+      if (!await verifyAdmobCallback(url)) return new Response("Invalid AdMob signature", { status: 401 });
+      const customData = url.searchParams.get("custom_data") || "";
+      const transactionId = url.searchParams.get("transaction_id") || "";
+      const rewardAmount = Number(url.searchParams.get("reward_amount"));
+      const expectedAdUnit = Deno.env.get("ADMOB_REWARDED_AD_UNIT_ID") || "ca-app-pub-3940256099942544/5224354917";
+      if (!customData || !transactionId || rewardAmount !== 1 || url.searchParams.get("ad_unit") !== expectedAdUnit) {
+        return new Response("Invalid reward details", { status: 400 });
+      }
+      const { data, error } = await admin.rpc("repo2apk_claim_admob_reward", {
+        p_session_id: customData, p_transaction_id: transactionId
+      });
+      if (error || !data?.granted) return new Response("Reward already claimed or session expired", { status: 409 });
+      return new Response("OK", { status: 200 });
+    } catch (e) {
+      console.error("AdMob SSV verification failed:", e instanceof Error ? e.message : "unknown");
+      return new Response("Verification failed", { status: 500 });
+    }
+  }
 
   if (action === "callback" && req.method === "GET") {
     const txRef = url.searchParams.get("tx_ref") || "";
@@ -67,7 +141,10 @@ Deno.serve(async (req) => {
   }
   const requestAction = String(body.action || action || "config");
 
-  if (requestAction === "config") return json({ plans: Object.values(plans) });
+  if (requestAction === "config") return json({
+    plans: Object.values(plans),
+    generation: { id: "generation", name: "One generation", amount: generationPrice, currency: generationCurrency }
+  });
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) return json({ error: "Please sign in to continue." }, 401);
@@ -92,8 +169,11 @@ Deno.serve(async (req) => {
 
   if (requestAction === "checkout") {
     if (!flutterwaveKey) return json({ error: "Flutterwave is not configured." }, 503);
-    const plan = plans[String(body.plan || "") as keyof typeof plans];
-    if (!plan) return json({ error: "Choose monthly or lifetime plan." }, 400);
+    const planId = String(body.plan || "");
+    const plan = planId === "generation"
+      ? { id: "generation", name: "One generation", amount: generationPrice, currency: generationCurrency, durationDays: null }
+      : plans[planId as keyof typeof plans];
+    if (!plan || !Number.isFinite(plan.amount) || plan.amount <= 0) return json({ error: "Choose a valid plan." }, 400);
     const { data: current } = await admin.from("repo2apk_entitlements")
       .select("lifetime,active_until").eq("user_id", user.id).maybeSingle();
     if (current?.lifetime) return json({ error: "Lifetime access is already active." }, 409);
@@ -112,8 +192,8 @@ Deno.serve(async (req) => {
         tx_ref: txRef, amount: String(plan.amount), currency: plan.currency,
         redirect_url: supabaseUrl + "/functions/v1/repo2apk-payments?action=callback",
         customer: { email: user.email },
-        customizations: { title: "Repo2APK", description: plan.name + " plan" },
-        meta: { userId: user.id, product: "repo2apk", plan: plan.id },
+        customizations: { title: "Repo2APK", description: plan.name },
+        meta: { userId: user.id, product: plan.id === "generation" ? "generation-credit" : "repo2apk", plan: plan.id },
         configurations: { session_duration: 20, max_retry_attempt: 3 },
       }),
     });
