@@ -57,8 +57,6 @@ jobs:
           APP_LABEL: ${{ inputs.app_name }}
           APP_PACKAGE: ${{ inputs.package_name }}
           APP_COLOR: ${{ inputs.app_color }}
-          ADMOB_APP_ID_INPUT: ${{ secrets.ADMOB_APP_ID }}
-          ADMOB_REWARDED_AD_UNIT_ID_INPUT: ${{ secrets.ADMOB_REWARDED_AD_UNIT_ID }}
         run: |
           set -euo pipefail
           [[ "$SITE_URL" =~ ^https://[^[:space:]]+$ ]] || { echo "Use a valid HTTPS website URL"; exit 1; }
