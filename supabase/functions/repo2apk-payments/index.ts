@@ -18,24 +18,27 @@ const generationPrice = Number(Deno.env.get("REPO2APK_GENERATION_PRICE") || "1.0
 const generationCurrency = Deno.env.get("REPO2APK_GENERATION_CURRENCY") || "USD";
 let admobKeysCache: { fetchedAt: number; keys: Array<{ keyId: number; base64: string }> } | null = null;
 
-function base64UrlBytes(value: string): Uint8Array {
+function base64UrlBytes(value: string): Uint8Array<ArrayBuffer> {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
-  return Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+  const binary = atob(padded);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
-function derEcdsaToRaw(signature: Uint8Array): Uint8Array {
+function derEcdsaToRaw(signature: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuffer> {
   let offset = 2;
   if (signature[1] & 0x80) offset = 2 + (signature[1] & 0x7f);
   if (signature[offset++] !== 0x02) throw new Error("Invalid ECDSA signature");
   const rLen = signature[offset++];
-  let r = signature.slice(offset, offset + rLen); offset += rLen;
+  let r = Array.from(signature.slice(offset, offset + rLen)); offset += rLen;
   if (signature[offset++] !== 0x02) throw new Error("Invalid ECDSA signature");
   const sLen = signature[offset++];
-  let s = signature.slice(offset, offset + sLen);
+  let s = Array.from(signature.slice(offset, offset + sLen));
   while (r.length > 32 && r[0] === 0) r = r.slice(1);
   while (s.length > 32 && s[0] === 0) s = s.slice(1);
   if (r.length > 32 || s.length > 32) throw new Error("Invalid ECDSA integer size");
-  const raw = new Uint8Array(64);
+  const raw = new Uint8Array(new ArrayBuffer(64));
   raw.set(r, 32 - r.length); raw.set(s, 64 - s.length);
   return raw;
 }
@@ -208,7 +211,7 @@ Deno.serve(async (req) => {
   return json({ error: "Unknown action." }, 400);
 });
 
-async function verifyAndApply(admin: ReturnType<typeof createClient>, key: string | undefined, txRef: string, transactionId: string) {
+async function verifyAndApply(admin: any, key: string | undefined, txRef: string, transactionId: string) {
   if (!key) throw new Error("Flutterwave is not configured");
   const { data: order, error: orderError } = await admin.from("repo2apk_payment_orders")
     .select("tx_ref,user_id,plan,amount,currency,status")
