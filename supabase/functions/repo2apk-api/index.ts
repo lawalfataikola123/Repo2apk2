@@ -61,6 +61,21 @@ Deno.serve(async (req) => {
     return json({ builds: data || [] });
   }
 
+  if (action === "wallet") {
+    const { data, error } = await admin.rpc("repo2apk_get_generation_wallet", { p_user_id: userId });
+    if (error) return json({ error: "Could not load generation credits." }, 500);
+    return json({ wallet: data });
+  }
+
+  if (action === "ad-session") {
+    const { data, error } = await admin.from("repo2apk_ad_reward_sessions")
+      .insert({ user_id: userId })
+      .select("id,expires_at")
+      .single();
+    if (error || !data) return json({ error: "Could not create a rewarded-ad session." }, 500);
+    return json({ sessionId: data.id, expiresAt: data.expires_at });
+  }
+
   if (action === "start") {
     if (!githubToken) return json({ error: "Build service is not configured yet." }, 503);
     let repoUrl = String(body.repoUrl || "").trim();
@@ -73,6 +88,11 @@ Deno.serve(async (req) => {
       return json({ error: "This workflow currently supports Auto Detect and Native Android/Gradle builds." }, 400);
     }
 
+    const requestId = String(body.requestId || crypto.randomUUID());
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return json({ error: "Invalid build request ID." }, 400);
+    }
+
     const { data: entitlement, error: entitlementError } = await admin
       .from("repo2apk_entitlements")
       .select("lifetime,active_until")
@@ -81,14 +101,33 @@ Deno.serve(async (req) => {
     const active = !entitlementError && entitlement &&
       (entitlement.lifetime === true ||
        (entitlement.active_until && new Date(entitlement.active_until).getTime() > Date.now()));
-    if (!active) return json({ error: "An active Repo2APK plan is required before building." }, 402);
+
+    let allowance = null;
+    if (!active) {
+      const { data, error } = await admin.rpc("repo2apk_consume_generation", {
+        p_user_id: userId, p_request_id: requestId
+      });
+      if (error) return json({ error: "Could not check your free builds or credits." }, 500);
+      allowance = data;
+      if (!data?.allowed) {
+        const { data: wallet } = await admin.rpc("repo2apk_get_generation_wallet", { p_user_id: userId });
+        return json({
+          error: "You used your 3 free builds. Pay for one build or watch a rewarded ad to unlock one more.",
+          code: "GENERATION_LIMIT",
+          wallet: wallet
+        }, 402);
+      }
+    }
 
     const { data: build, error: insertError } = await admin
       .from("repo2apk_builds")
-      .insert({ user_id: userId, repo_url: repoUrl, build_type: buildType, status: "queued" })
+      .insert({ id: requestId, user_id: userId, repo_url: repoUrl, build_type: buildType, status: "queued" })
       .select("id")
       .single();
-    if (insertError || !build) return json({ error: "Could not create build record." }, 500);
+    if (insertError || !build) {
+      if (!active) await admin.rpc("repo2apk_refund_generation", { p_request_id: requestId });
+      return json({ error: "Could not create build record." }, 500);
+    }
 
     const dispatch = await fetch(
       `https://api.github.com/repos/${githubRepo}/actions/workflows/build-apk.yml/dispatches`,
@@ -109,10 +148,11 @@ Deno.serve(async (req) => {
 
     if (!dispatch.ok) {
       await admin.from("repo2apk_builds").update({ status: "failed", logs: [{ message: "GitHub workflow dispatch failed." }] }).eq("id", build.id);
-      return json({ error: "Could not start the GitHub build workflow." }, 502);
+      if (!active) await admin.rpc("repo2apk_refund_generation", { p_request_id: requestId });
+      return json({ error: "Could not start the GitHub build workflow. Your generation was refunded." }, 502);
     }
 
-    return json({ buildId: build.id, status: "queued" }, 202);
+    return json({ buildId: build.id, status: "queued", wallet: allowance }, 202);
   }
 
   if (action === "status" || action === "download") {
@@ -184,6 +224,7 @@ Deno.serve(async (req) => {
         };
         await admin.from("repo2apk_builds").update(updates).eq("id", build.id).eq("user_id", userId);
         Object.assign(build, updates);
+        if (status === "failed") await admin.rpc("repo2apk_refund_generation", { p_request_id: build.id });
       }
     }
     return json({ build });
