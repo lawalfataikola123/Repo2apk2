@@ -3,11 +3,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="false"
-        android:icon="@android:drawable/ic_menu_manage"
+        android:icon="@drawable/ic_repo2apk"
         android:label="Repo2APK"
-        android:roundIcon="@android:drawable/ic_menu_manage"
+        android:roundIcon="@drawable/ic_repo2apk"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
