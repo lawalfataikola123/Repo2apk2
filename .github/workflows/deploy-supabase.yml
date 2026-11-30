@@ -27,7 +27,7 @@ jobs:
       - name: Apply generation-credit migrations through Supabase Management API
         env:
           SUPABASE_MIGRATIONS_ACCESS_TOKEN: ${{ secrets.SUPABASE_MIGRATIONS_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_PROJECT_REF: dxxppmdmxaekqitoiuef
         run: |
           set -euo pipefail
           test -n "$SUPABASE_MIGRATIONS_ACCESS_TOKEN" || (echo "Missing SUPABASE_MIGRATIONS_ACCESS_TOKEN. Add a Supabase PAT with Database Migrations read/write access as a GitHub Actions secret." && exit 1)
@@ -51,13 +51,15 @@ jobs:
             echo "Applied migration: $name"
           }
 
+          apply_migration "supabase/migrations/202611260001_repo2apk_entitlements.sql" "repo2apk_entitlements"
+          apply_migration "supabase/migrations/202611270001_repo2apk_payment_orders.sql" "repo2apk_payment_orders"
           apply_migration "supabase/migrations/202611300001_repo2apk_generation_credits.sql" "repo2apk_generation_credits"
           apply_migration "supabase/migrations/202611300002_repo2apk_admob_ssv.sql" "repo2apk_admob_ssv"
 
       - name: Set Repo2APK function secret and deploy functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_PROJECT_REF: dxxppmdmxaekqitoiuef
           REPO2APK_GITHUB_TOKEN: ${{ secrets.REPO2APK_GITHUB_TOKEN }}
           REPO2APK_GENERATION_PRICE: ${{ secrets.REPO2APK_GENERATION_PRICE }}
           REPO2APK_GENERATION_CURRENCY: ${{ secrets.REPO2APK_GENERATION_CURRENCY }}
