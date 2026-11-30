@@ -37,7 +37,9 @@ export default function HomePage() {
     try {
       await build.startBuild(repoUrl, buildType);
       window.dispatchEvent(new Event('repo2apk:entitlement-refresh'));
+      window.dispatchEvent(new Event('repo2apk:wallet-refresh'));
     } catch (err) {
+      window.dispatchEvent(new Event('repo2apk:wallet-refresh'));
       build.handleSocketError({ error: err.message });
     }
   }, [build]);
