@@ -34,3 +34,13 @@ jobs:
           node-version: 20
       - run: npm install --prefix client
       - run: npm run build --prefix client
+
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Repo2APK Supabase functions
+        run: deno check supabase/functions/repo2apk-api/index.ts supabase/functions/repo2apk-payments/index.ts
