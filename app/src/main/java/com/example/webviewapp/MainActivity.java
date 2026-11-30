@@ -31,8 +31,6 @@ import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
-import com.google.android.gms.ads.rewarded.RewardedAdCallback;
-import com.google.android.gms.ads.rewarded.RewardItem;
 import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions;
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd;
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback;
@@ -220,7 +218,19 @@ public class MainActivity extends AppCompatActivity {
                     new RewardedInterstitialAdLoadCallback() {
                         @Override public void onAdLoaded(RewardedInterstitialAd ad) {
                             ad.setServerSideVerificationOptions(ssv);
-                            ad.show(MainActivity.this, reward -> notifyRewardResult(true));
+                            final boolean[] earned = { false };
+                            ad.setFullScreenContentCallback(new com.google.android.gms.ads.FullScreenContentCallback() {
+                                @Override public void onAdDismissedFullScreenContent() {
+                                    if (!earned[0]) notifyRewardResult(false);
+                                }
+                                @Override public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError error) {
+                                    notifyRewardResult(false);
+                                }
+                            });
+                            ad.show(MainActivity.this, reward -> {
+                                earned[0] = true;
+                                notifyRewardResult(true);
+                            });
                         }
                         @Override public void onAdFailedToLoad(LoadAdError error) {
                             notifyRewardResult(false);
@@ -230,7 +240,19 @@ public class MainActivity extends AppCompatActivity {
             RewardedAd.load(this, REWARDED_ID, request, new RewardedAdLoadCallback() {
                 @Override public void onAdLoaded(RewardedAd ad) {
                     ad.setServerSideVerificationOptions(ssv);
-                    ad.show(MainActivity.this, reward -> notifyRewardResult(true));
+                    final boolean[] earned = { false };
+                    ad.setFullScreenContentCallback(new com.google.android.gms.ads.FullScreenContentCallback() {
+                        @Override public void onAdDismissedFullScreenContent() {
+                            if (!earned[0]) notifyRewardResult(false);
+                        }
+                        @Override public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError error) {
+                            notifyRewardResult(false);
+                        }
+                    });
+                    ad.show(MainActivity.this, reward -> {
+                        earned[0] = true;
+                        notifyRewardResult(true);
+                    });
                 }
                 @Override public void onAdFailedToLoad(LoadAdError error) {
                     notifyRewardResult(false);
