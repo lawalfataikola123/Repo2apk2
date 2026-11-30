@@ -184,7 +184,8 @@ jobs:
           import android.webkit.DownloadListener;
           import android.webkit.MimeTypeMap;
           import android.webkit.URLUtil;
-          import android.webkit.JavascriptInterface;
+          import androidx.webkit.WebViewCompat;
+          import java.util.Collections;
           import com.google.android.gms.ads.AdError;
           import com.google.android.gms.ads.AdRequest;
           import com.google.android.gms.ads.FullScreenContentCallback;
@@ -205,8 +206,12 @@ jobs:
               @Override public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   webView = new WebView(this);
-                  webView.addJavascriptInterface(new RewardedAdsBridge(), "Repo2APKAds");
                   MobileAds.initialize(this, status -> {});
+                  WebViewCompat.addWebMessageListener(webView, "Repo2APKAds",
+                      Collections.singleton("https://repo2apky.netlify.app"),
+                      (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                          if (isMainFrame) showRewardedAd(message.getData());
+                      });
                   setContentView(webView);
                   WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
@@ -274,37 +279,35 @@ jobs:
                   if (savedInstanceState == null) webView.loadUrl(target); else webView.restoreState(savedInstanceState);
               }
 
-              private final class RewardedAdsBridge {
-                  @JavascriptInterface public void showRewardedAd(String sessionId) {
-                      if (sessionId == null || !sessionId.matches("[0-9a-fA-F-]{36}")) {
-                          sendRewardResult(false);
-                          return;
-                      }
-                      runOnUiThread(() -> RewardedAd.load(MainActivity.this, REWARDED_AD_UNIT_ID,
-                          new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-                              @Override public void onAdLoaded(RewardedAd ad) {
-                                  ServerSideVerificationOptions options = new ServerSideVerificationOptions.Builder()
-                                      .setCustomData(sessionId).build();
-                                  ad.setServerSideVerificationOptions(options);
-                                  final boolean[] earned = {false};
-                                  ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-                                      @Override public void onAdDismissedFullScreenContent() {
-                                          if (!earned[0]) sendRewardResult(false);
-                                      }
-                                      @Override public void onAdFailedToShowFullScreenContent(AdError error) {
-                                          sendRewardResult(false);
-                                      }
-                                  });
-                                  ad.show(MainActivity.this, rewardItem -> {
-                                      earned[0] = true;
-                                      sendRewardResult(true);
-                                  });
-                              }
-                              @Override public void onAdFailedToLoad(LoadAdError error) {
-                                  sendRewardResult(false);
-                              }
-                          }));
+              private void showRewardedAd(String sessionId) {
+                  if (sessionId == null || !sessionId.matches("[0-9a-fA-F-]{36}")) {
+                      sendRewardResult(false);
+                      return;
                   }
+                  RewardedAd.load(MainActivity.this, REWARDED_AD_UNIT_ID,
+                      new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+                          @Override public void onAdLoaded(RewardedAd ad) {
+                              ServerSideVerificationOptions options = new ServerSideVerificationOptions.Builder()
+                                  .setCustomData(sessionId).build();
+                              ad.setServerSideVerificationOptions(options);
+                              final boolean[] earned = {false};
+                              ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                                  @Override public void onAdDismissedFullScreenContent() {
+                                      if (!earned[0]) sendRewardResult(false);
+                                  }
+                                  @Override public void onAdFailedToShowFullScreenContent(AdError error) {
+                                      sendRewardResult(false);
+                                  }
+                              });
+                              ad.show(MainActivity.this, rewardItem -> {
+                                  earned[0] = true;
+                                  sendRewardResult(true);
+                              });
+                          }
+                          @Override public void onAdFailedToLoad(LoadAdError error) {
+                              sendRewardResult(false);
+                          }
+                      });
               }
 
               private void sendRewardResult(boolean earned) {
