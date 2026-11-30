@@ -185,6 +185,7 @@ jobs:
           import android.webkit.MimeTypeMap;
           import android.webkit.URLUtil;
           import androidx.webkit.WebViewCompat;
+          import androidx.webkit.WebViewFeature;
           import java.util.Collections;
           import com.google.android.gms.ads.AdError;
           import com.google.android.gms.ads.AdRequest;
@@ -207,11 +208,13 @@ jobs:
                   super.onCreate(savedInstanceState);
                   webView = new WebView(this);
                   MobileAds.initialize(this, status -> {});
-                  WebViewCompat.addWebMessageListener(webView, "Repo2APKAds",
-                      Collections.singleton("https://repo2apky.netlify.app"),
-                      (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
-                          if (isMainFrame) showRewardedAd(message.getData());
-                      });
+                  if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                      WebViewCompat.addWebMessageListener(webView, "Repo2APKAds",
+                          Collections.singleton("https://repo2apky.netlify.app"),
+                          (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                              if (isMainFrame) showRewardedAd(message.getData());
+                          });
+                  }
                   setContentView(webView);
                   WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
