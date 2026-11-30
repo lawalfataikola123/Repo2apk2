@@ -21,7 +21,7 @@ export default function PaymentPanel() {
 
   useEffect(() => {
     const adBridge = window.Repo2APKAds;
-    if (adBridge?.setAdFree) adBridge.setAdFree(entitlement?.active === true);
+    if (adBridge?.setAdFree) adBridge.setAdFree(session ? entitlement?.active !== false : false);
   }, [entitlement?.active, session]);
 
   const loadWallet = useCallback(async () => {
@@ -128,7 +128,8 @@ export default function PaymentPanel() {
         setBusy('');
         delete window.repo2apkRewardedAdResult;
       };
-      bridgeMethod.call(bridge, adSession.sessionId);
+      if (format === 'rewarded-interstitial') bridge.postRewardedInterstitial(adSession.sessionId);
+      else bridge.postMessage(adSession.sessionId);
     } catch (e) {
       setError(e.message);
       setBusy('');
