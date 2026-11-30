@@ -13,7 +13,7 @@ const plans = {
   monthly: { id: "monthly", name: "Monthly", amount: 5, currency: "USD", durationDays: 30 },
   lifetime: { id: "lifetime", name: "Lifetime", amount: 20, currency: "USD", durationDays: null },
 };
-const clientUrl = "https://repo2apky.netlify.app";
+const clientUrl = "https://lawalfataikola123.github.io/Repo2apk2";
 const generationPrice = Number(Deno.env.get("REPO2APK_GENERATION_PRICE") || "1.00");
 const generationCurrency = Deno.env.get("REPO2APK_GENERATION_CURRENCY") || "USD";
 let admobKeysCache: { fetchedAt: number; keys: Array<{ keyId: number; base64: string }> } | null = null;
