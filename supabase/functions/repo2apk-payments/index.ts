@@ -100,7 +100,10 @@ Deno.serve(async (req) => {
       const transactionId = url.searchParams.get("transaction_id") || "";
       const rewardAmount = Number(url.searchParams.get("reward_amount"));
       const expectedAdUnit = Deno.env.get("ADMOB_REWARDED_AD_UNIT_ID") || "ca-app-pub-3940256099942544/5224354917";
-      if (!customData || !transactionId || rewardAmount !== 1 || url.searchParams.get("ad_unit") !== expectedAdUnit) {
+      const expectedAdUnitId = expectedAdUnit.split("/").pop();
+      const callbackAdUnit = url.searchParams.get("ad_unit") || "";
+      if (!customData || !transactionId || rewardAmount !== 1 ||
+          (callbackAdUnit !== expectedAdUnit && callbackAdUnit !== expectedAdUnitId)) {
         return new Response("Invalid reward details", { status: 400 });
       }
       const { data, error } = await admin.rpc("repo2apk_claim_admob_reward", {
