@@ -55,6 +55,7 @@ jobs:
           apply_migration "supabase/migrations/202611270001_repo2apk_payment_orders.sql" "repo2apk_payment_orders"
           apply_migration "supabase/migrations/202611300001_repo2apk_generation_credits.sql" "repo2apk_generation_credits"
           apply_migration "supabase/migrations/202611300002_repo2apk_admob_ssv.sql" "repo2apk_admob_ssv"
+          apply_migration "supabase/migrations/202611300003_repo2apk_builds.sql" "repo2apk_builds"
 
       - name: Set Repo2APK function secret and deploy functions
         env:
