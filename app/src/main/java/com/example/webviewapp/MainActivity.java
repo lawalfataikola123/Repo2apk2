@@ -1,30 +1,297 @@
 package com.example.webviewapp;
 
+import android.graphics.Color;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.util.TypedValue;
+
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.android.gms.ads.AdListener;
+import com.google.android.gms.ads.AdLoader;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.VideoOptions;
+import com.google.android.gms.ads.nativead.MediaView;
+import com.google.android.gms.ads.nativead.NativeAd;
+import com.google.android.gms.ads.nativead.NativeAdOptions;
+import com.google.android.gms.ads.nativead.NativeAdView;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.gms.ads.rewarded.RewardedAdCallback;
+import com.google.android.gms.ads.rewarded.RewardItem;
+import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions;
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd;
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback;
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdCallback;
+
 public class MainActivity extends AppCompatActivity {
+    private static final String SITE_URL = "https://lawalfataikola123.github.io/Repo2apk2/";
+    private static final String SITE_HOST = "lawalfataikola123.github.io";
+    private static final String BANNER_ID = "ca-app-pub-1436409572574003/8940839875";
+    private static final String INTERSTITIAL_ID = "ca-app-pub-1436409572574003/6598194677";
+    private static final String REWARDED_INTERSTITIAL_ID = "ca-app-pub-1436409572574003/9555530503";
+    private static final String NATIVE_ID = "ca-app-pub-1436409572574003/6407010026";
+    private static final String REWARDED_ID = "ca-app-pub-1436409572574003/6406622982";
+
     private WebView webView;
-    
+    private AdView bannerAd;
+    private FrameLayout nativeAdSlot;
+    private InterstitialAd interstitialAd;
+    private boolean adFree = false;
+    private long lastInterstitialAt = 0L;
+    private NativeAd currentNativeAd;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.WHITE);
+
         webView = new WebView(this);
-        setContentView(webView);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
-        webView.setWebViewClient(new WebViewClient());
-        webView.loadUrl("file:///android_asset/index.html");
+        webView.getSettings().setAllowFileAccess(false);
+        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                if (url != null && url.startsWith("https://" + SITE_HOST + "/")) {
+                    view.addJavascriptInterface(new Repo2APKBridge(), "Repo2APKAds");
+                } else {
+                    view.removeJavascriptInterface("Repo2APKAds");
+                }
+                super.onPageStarted(view, url, favicon);
+            }
+        });
+
+        root.addView(webView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        nativeAdSlot = new FrameLayout(this);
+        root.addView(nativeAdSlot, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        setContentView(root);
+
+        MobileAds.initialize(this, initializationStatus -> {
+            loadBanner();
+            loadNativeAd();
+            loadInterstitial();
+        });
+        webView.loadUrl(SITE_URL);
     }
-    
+
+    private int dp(float value) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,
+                value, getResources().getDisplayMetrics());
+    }
+
+    private void loadBanner() {
+        if (bannerAd != null) return;
+        bannerAd = new AdView(this);
+        bannerAd.setAdUnitId(BANNER_ID);
+        bannerAd.setAdSize(AdSize.BANNER);
+        bannerAd.setAdListener(new AdListener() {
+            @Override public void onAdLoaded() {
+                if (!adFree && bannerAd.getParent() == null) {
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ((LinearLayout) webView.getParent()).addView(bannerAd, params);
+                }
+                bannerAd.setVisibility(adFree ? View.GONE : View.VISIBLE);
+            }
+            @Override public void onAdFailedToLoad(LoadAdError error) { }
+        });
+        bannerAd.loadAd(new AdRequest.Builder().build());
+    }
+
+    private void loadNativeAd() {
+        AdLoader loader = new AdLoader.Builder(this, NATIVE_ID)
+                .forNativeAd(ad -> {
+                    if (currentNativeAd != null) currentNativeAd.destroy();
+                    currentNativeAd = ad;
+                    NativeAdView adView = createNativeAdView(ad);
+                    nativeAdSlot.removeAllViews();
+                    nativeAdSlot.addView(adView);
+                    nativeAdSlot.setVisibility(adFree ? View.GONE : View.VISIBLE);
+                })
+                .withNativeAdOptions(new NativeAdOptions.Builder()
+                        .setVideoOptions(new VideoOptions.Builder().setStartMuted(true).build())
+                        .build())
+                .withAdListener(new AdListener() {
+                    @Override public void onAdFailedToLoad(LoadAdError error) { }
+                })
+                .build();
+        loader.loadAd(new AdRequest.Builder().build());
+    }
+
+    private NativeAdView createNativeAdView(NativeAd ad) {
+        NativeAdView view = new NativeAdView(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(8), dp(12), dp(8));
+        card.setBackgroundColor(Color.rgb(245, 247, 250));
+
+        TextView adLabel = new TextView(this);
+        adLabel.setText("ADVERTISEMENT");
+        adLabel.setTextSize(9);
+        adLabel.setTextColor(Color.DKGRAY);
+        card.addView(adLabel);
+
+        TextView headline = new TextView(this);
+        headline.setTextSize(14);
+        headline.setTextColor(Color.BLACK);
+        headline.setMaxLines(2);
+        headline.setPadding(0, dp(3), 0, dp(3));
+        card.addView(headline);
+        view.setHeadlineView(headline);
+
+        MediaView media = new MediaView(this);
+        card.addView(media, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(96)));
+        view.setMediaView(media);
+
+        TextView body = new TextView(this);
+        body.setTextSize(12);
+        body.setTextColor(Color.DKGRAY);
+        body.setMaxLines(2);
+        card.addView(body);
+        view.setBodyView(body);
+
+        TextView cta = new TextView(this);
+        cta.setTextSize(12);
+        cta.setTextColor(Color.WHITE);
+        cta.setBackgroundColor(Color.rgb(0, 130, 75));
+        cta.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams ctaParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ctaParams.topMargin = dp(6);
+        card.addView(cta, ctaParams);
+        view.setCallToActionView(cta);
+
+        view.addView(card);
+        view.setNativeAd(ad);
+        return view;
+    }
+
+    private void loadInterstitial() {
+        InterstitialAd.load(this, INTERSTITIAL_ID, new AdRequest.Builder().build(),
+                new InterstitialAdLoadCallback() {
+                    @Override public void onAdLoaded(InterstitialAd ad) { interstitialAd = ad; }
+                    @Override public void onAdFailedToLoad(LoadAdError error) { interstitialAd = null; }
+                });
+    }
+
+    private void showInterstitial() {
+        long now = System.currentTimeMillis();
+        if (adFree || interstitialAd == null || now - lastInterstitialAt < 180000L) return;
+        InterstitialAd ad = interstitialAd;
+        interstitialAd = null;
+        lastInterstitialAt = now;
+        ad.setFullScreenContentCallback(new com.google.android.gms.ads.FullScreenContentCallback() {
+            @Override public void onAdDismissedFullScreenContent() { loadInterstitial(); }
+            @Override public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError error) { loadInterstitial(); }
+        });
+        ad.show(this);
+    }
+
+    private void loadRewarded(String sessionId, boolean useInterstitial) {
+        AdRequest request = new AdRequest.Builder().build();
+        ServerSideVerificationOptions ssv = new ServerSideVerificationOptions.Builder()
+                .setCustomData(sessionId).build();
+        if (useInterstitial) {
+            RewardedInterstitialAd.load(this, REWARDED_INTERSTITIAL_ID, request,
+                    new RewardedInterstitialAdLoadCallback() {
+                        @Override public void onAdLoaded(RewardedInterstitialAd ad) {
+                            ad.setServerSideVerificationOptions(ssv);
+                            ad.show(MainActivity.this, reward -> notifyRewardResult(true));
+                        }
+                        @Override public void onAdFailedToLoad(LoadAdError error) {
+                            notifyRewardResult(false);
+                        }
+                    });
+        } else {
+            RewardedAd.load(this, REWARDED_ID, request, new RewardedAdLoadCallback() {
+                @Override public void onAdLoaded(RewardedAd ad) {
+                    ad.setServerSideVerificationOptions(ssv);
+                    ad.show(MainActivity.this, reward -> notifyRewardResult(true));
+                }
+                @Override public void onAdFailedToLoad(LoadAdError error) {
+                    notifyRewardResult(false);
+                }
+            });
+        }
+    }
+
+    private void notifyRewardResult(boolean earned) {
+        if (webView == null) return;
+        runOnUiThread(() -> webView.evaluateJavascript(
+                "window.repo2apkRewardedAdResult && window.repo2apkRewardedAdResult(" + earned + ");",
+                null));
+    }
+
+    private class Repo2APKBridge {
+        @JavascriptInterface
+        public void setAdFree(boolean enabled) {
+            runOnUiThread(() -> {
+                adFree = enabled;
+                if (bannerAd != null) bannerAd.setVisibility(enabled ? View.GONE : View.VISIBLE);
+                if (nativeAdSlot != null) nativeAdSlot.setVisibility(enabled ? View.GONE : View.VISIBLE);
+                if (!enabled && currentNativeAd == null) loadNativeAd();
+            });
+        }
+
+        @JavascriptInterface
+        public void showInterstitial() {
+            runOnUiThread(() -> MainActivity.this.showInterstitial());
+        }
+
+        @JavascriptInterface
+        public void postMessage(String sessionId) {
+            if (sessionId == null || sessionId.length() < 20 || sessionId.length() > 100) {
+                notifyRewardResult(false);
+                return;
+            }
+            runOnUiThread(() -> loadRewarded(sessionId, false));
+        }
+
+        @JavascriptInterface
+        public void postRewardedInterstitial(String sessionId) {
+            if (sessionId == null || sessionId.length() < 20 || sessionId.length() > 100) {
+                notifyRewardResult(false);
+                return;
+            }
+            runOnUiThread(() -> loadRewarded(sessionId, true));
+        }
+    }
+
     @Override
     public void onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        if (webView != null && webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (bannerAd != null) bannerAd.destroy();
+        if (currentNativeAd != null) currentNativeAd.destroy();
+        if (webView != null) webView.destroy();
+        super.onDestroy();
     }
 }
