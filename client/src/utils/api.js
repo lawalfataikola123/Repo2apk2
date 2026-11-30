@@ -101,7 +101,7 @@ export const authApi = {
 };
 
 export const buildApi = {
-  startBuild: (repoUrl, buildType = 'auto') => functionRequest('start', { repoUrl, buildType }),
+  startBuild: (repoUrl, buildType = 'auto', requestId = crypto.randomUUID()) => functionRequest('start', { repoUrl, buildType, requestId }),
   getStatus: (buildId) => functionRequest('status', { buildId }, 'GET'),
   getHistory: async () => {
     const data = await functionRequest('history', {}, 'GET');
@@ -159,7 +159,9 @@ async function paymentRequest(action, payload = {}, needsSession = true) {
 export const paymentApi = {
   getConfig: () => paymentRequest('config', {}, false),
   getEntitlement: () => paymentRequest('entitlement'),
-  checkout: (plan) => paymentRequest('checkout', { plan })
+  checkout: (plan) => paymentRequest('checkout', { plan }),
+  getGenerationWallet: () => functionRequest('wallet', {}, 'GET'),
+  createAdSession: () => functionRequest('ad-session')
 };
 
 export default legacyApi;
