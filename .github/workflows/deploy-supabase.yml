@@ -44,6 +44,6 @@ jobs:
           [ -z "$ADMOB_REWARDED_AD_UNIT_ID" ] || printf 'ADMOB_REWARDED_AD_UNIT_ID=%s\n' "$ADMOB_REWARDED_AD_UNIT_ID" >> /tmp/repo2apk-function-secrets.env
           supabase secrets set --env-file /tmp/repo2apk-function-secrets.env --project-ref "$SUPABASE_PROJECT_REF"
           rm -f /tmp/repo2apk-function-secrets.env
-          supabase db push --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
           supabase functions deploy repo2apk-api --project-ref "$SUPABASE_PROJECT_REF"
           supabase functions deploy repo2apk-payments --project-ref "$SUPABASE_PROJECT_REF"
