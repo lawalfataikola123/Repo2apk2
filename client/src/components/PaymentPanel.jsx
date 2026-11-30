@@ -117,7 +117,7 @@ export default function PaymentPanel() {
         setBusy('');
         delete window.repo2apkRewardedAdResult;
       };
-      window.Repo2APKAds.showRewardedAd(adSession.sessionId);
+      window.Repo2APKAds.postMessage(adSession.sessionId);
     } catch (e) {
       setError(e.message);
       setBusy('');
