@@ -220,7 +220,7 @@ Deno.serve(async (req) => {
       const asset = (release.assets || []).find((item: { name: string; browser_download_url: string }) =>
         item.name.toLowerCase().endsWith(".apk") && item.browser_download_url);
       if (!asset) return json({ error: "The completed build has no APK release asset." }, 404);
-      return Response.redirect(asset.browser_download_url, 302);
+      return json({ downloadUrl: asset.browser_download_url, filename: asset.name });
     }
 
     if (!build.github_run_id) {
