@@ -1,5 +1,6 @@
 name: Build Android APK
 run-name: Repo2APK-${{ inputs.build_id || github.run_id }}
+run-name: Repo2APK-${{ inputs.build_id || github.run_id }}
 
 on:
   workflow_dispatch:
@@ -197,7 +198,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Repo2APK-html-apk
+          name: repo2apk-${{ inputs.build_id || github.run_id }}
           path: /tmp/repo2apk.apk
           retention-days: 7
 
