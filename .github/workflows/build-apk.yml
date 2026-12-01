@@ -1,6 +1,5 @@
 name: Build Android APK
 run-name: Repo2APK-${{ inputs.build_id || github.run_id }}
-run-name: Repo2APK-${{ inputs.build_id || github.run_id }}
 
 on:
   workflow_dispatch:
