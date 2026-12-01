@@ -1,4 +1,5 @@
 name: HTML to APK
+run-name: Repo2APK-${{ inputs.build_id || github.run_id }}
 
 on:
   workflow_dispatch:
@@ -14,6 +15,11 @@ on:
         description: 'Package Name'
         required: true
         default: 'com.repo2apk.htmlapp'
+      build_id:
+        description: 'Repo2APK database build ID (optional)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -155,7 +161,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.event.inputs.app_name }}-html-apk
+          name: repo2apk-${{ inputs.build_id || github.run_id }}
           path: /tmp/html-app.apk
           retention-days: 7
 
