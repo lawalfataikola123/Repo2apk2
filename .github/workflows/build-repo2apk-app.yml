@@ -29,6 +29,7 @@ jobs:
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Create Android WebView project
         run: |
+          rm -rf app
           mkdir -p app/src/main/java/com/repo2apk/webapp app/src/main/res/values
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
