@@ -843,7 +843,7 @@ function setPb(type,p){const el=document.getElementById('pb-'+type);if(el)el.sty
 function setBB(type,loading){const b=document.getElementById('bb-'+type);const t=document.getElementById('bt-'+type);const s=document.getElementById('sp-'+type);if(b)b.disabled=loading;if(t)t.textContent=loading?'Building...':'⚡ Build APK';if(s)s.style.display=loading?'block':'none';}
 function setSt(type,cls,txt){const el=document.getElementById('st-'+type);if(el){el.className='cs '+cls;el.textContent=txt;el.style.display=txt?'block':'none';}}
 
-function showResult(type,ok,runId,runUrl){
+function showResult(type,ok,buildId,runUrl){
   const rb=document.getElementById('rb-'+type); const body=document.getElementById('ra-'+type);
   rb.className='rbox '+(ok?'ok':'fail'); rb.style.display='block';
   document.getElementById('ri-'+type).textContent=ok?'✅':'❌';
@@ -851,7 +851,7 @@ function showResult(type,ok,runId,runUrl){
   body.innerHTML='';
   if(ok){
     const wrap=document.createElement('div'); wrap.className='dl-wrap';
-    const dlBtn=document.createElement('button'); dlBtn.className='dl-main'; dlBtn.textContent='📥 Download APK'; dlBtn.addEventListener('click',()=>dlApk(type,runId));
+    const dlBtn=document.createElement('button'); dlBtn.className='dl-main'; dlBtn.textContent='📥 Download APK'; dlBtn.addEventListener('click',()=>dlApk(type,buildId));
     const ghLink=document.createElement('a'); ghLink.href=runUrl; ghLink.target='_blank'; ghLink.className='dl-gh'; ghLink.textContent='View Logs →';
 
     // Social sharing buttons
@@ -892,35 +892,30 @@ function shareAppWhatsApp(url) {
   window.open(whatsappUrl, '_blank');
 }
 
-async function dlApk(type,runId){
+async function dlApk(type,buildId){
   const btn=document.querySelector('#ra-'+type+' .dl-main');
   const noteEl=document.getElementById('dlnote-'+type);
-  if(btn){btn.disabled=true;btn.textContent='⏳ Finding APK...';}
-  let token=localStorage.getItem('r2t');
-  if(!token){
-    token=prompt('Enter your GitHub token:\nghp_xxxxxxxxxxxxxxxx');
-    if(!token){if(btn){btn.disabled=false;btn.textContent='📥 Download APK';}return;}
-    localStorage.setItem('r2t',token);
-  }
+  if(btn){btn.disabled=true;btn.textContent='⏳ Preparing APK...';}
   try{
-    if(noteEl)noteEl.textContent='Finding the APK release...';
-    const headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
-    const releaseRes=await fetch(GH+'/repos/'+OWNER+'/'+REPO+'/releases/tags/repo2apk-'+runId,{headers});
-    if(!releaseRes.ok)throw new Error(releaseRes.status===404?'The APK release is not ready yet. Wait for the build to finish, then try again.':'Could not find APK release: '+releaseRes.status);
-    const release=await releaseRes.json();
-    const asset=(release.assets||[]).find(x=>x.name&&x.name.toLowerCase().endsWith('.apk'));
-    if(!asset||!asset.browser_download_url)throw new Error('This build has no APK release asset. Please rebuild.');
+    const {data:sessionData,error:sessionError}=await supa.auth.getSession();
+    const accessToken=sessionData?.session?.access_token;
+    if(sessionError||!accessToken)throw new Error('Please sign in again to download your APK.');
+    if(noteEl)noteEl.textContent='Preparing secure APK download...';
+    const response=await fetch(SUPA_URL+'/functions/v1/repo2apk-api?action=download&buildId='+encodeURIComponent(buildId),{
+      headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+accessToken,'Accept':'application/json'}
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.downloadUrl)throw new Error(result.error||'APK download is not ready.');
     const a=document.createElement('a');
-    a.href=asset.browser_download_url;
-    a.download=asset.name;
+    a.href=result.downloadUrl;
+    a.download=result.filename||'Repo2APK.apk';
     a.rel='noopener';
-    a.style.display='none';
     document.body.appendChild(a);
     a.click();
     setTimeout(()=>a.remove(),1500);
-    if(noteEl)noteEl.textContent='✅ APK download started: '+asset.name;
+    if(noteEl)noteEl.textContent='✅ APK download started: '+(result.filename||'Repo2APK.apk');
   }catch(e){
-    if(noteEl)noteEl.textContent='⚠ '+e.message;
+    if(noteEl)noteEl.textContent='⚠ '+(e.message||'APK download failed.');
   }finally{
     if(btn){btn.disabled=false;btn.textContent='📥 Download APK';}
   }
@@ -954,56 +949,91 @@ async function uploadIcon(type,tok){
     const err=await r.json().catch(()=>({})); log(type,'Icon failed: '+(err.message||'?'),'y'); return null;
   } catch(e){ log(type,'Icon error: '+e.message,'y'); return null; }
 }
-async function pollRun(type,runId){
-  const steps=STEPS[type]; let tick=0;
-  return new Promise(resolve=>{
-    polls[type]=setInterval(async()=>{
+async function pollBuild(type,buildId,accessToken){
+  const steps=STEPS[type]; let tick=0; let timer=null; let busy=false;
+  return new Promise((resolve,reject)=>{
+    const poll=async()=>{
+      if(busy)return;
+      busy=true;
       try{
-        const r=await ghFetch('/repos/'+OWNER+'/'+REPO+'/actions/runs/'+runId);
-        const d=await r.json(); tick++;
-        setPb(type,Math.min(20+tick*8,90));
+        const r=await fetch(SUPA_URL+'/functions/v1/repo2apk-api',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','apikey':SUPA_KEY,'Authorization':'Bearer '+accessToken},
+          body:JSON.stringify({action:'status',buildId})
+        });
+        const d=await r.json().catch(()=>({}));
+        if(!r.ok||!d.build)throw new Error(d.error||'Could not check build status.');
+        const build=d.build; tick++;
+        setPb(type,Math.min(20+tick*7,92));
         const si=Math.min(Math.floor(tick/3),steps.length-2);
         for(let i=0;i<=si;i++)setStep(type,i,'done');
         if(si+1<steps.length)setStep(type,si+1,'act');
-        log(type,'['+d.status+'] '+(d.conclusion||'running')+'...','w');
-        if(d.status==='completed'){clearInterval(polls[type]); steps.forEach((_,i)=>setStep(type,i,d.conclusion==='success'?'done':'err')); setPb(type,100); resolve(d);}
-      } catch(e){ log(type,'Poll error: '+e.message,'r'); }
-    },6000);
+        log(type,'['+build.status+'] '+(build.status==='success'?'complete':build.status==='failed'?'failed':'running')+'...','w');
+        if(build.status==='success'||build.status==='failed'){
+          steps.forEach((_,i)=>setStep(type,i,build.status==='success'?'done':'err'));
+          setPb(type,100);
+          resolve({status:build.status,runUrl:d.runUrl||'https://github.com/'+OWNER+'/'+REPO+'/actions'});
+          return;
+        }
+        timer=setTimeout(poll,5000);
+        polls[type]=timer;
+      }catch(e){reject(e);}
+      finally{busy=false;}
+    };
+    poll();
   });
 }
 async function runBuild(type){
-  const tok=getTok(type); if(!tok){showMod('tokMod'); return;}
+  if(!currentUser){alert('Please sign in first.');return;}
   const p=getParams(type); if(!p)return;
   const logEl=document.getElementById('log-'+type); if(logEl)logEl.innerHTML='';
-  const rb=document.getElementById('rb-'+type); if(rb){rb.className='rbox'; rb.style.display='none'; const ra=document.getElementById('ra-'+type); if(ra)ra.innerHTML='';}
-  setPb(type,0); document.getElementById('pg-'+type).style.display='block';
+  const rb=document.getElementById('rb-'+type); if(rb){rb.className='rbox';rb.style.display='none';const ra=document.getElementById('ra-'+type);if(ra)ra.innerHTML='';}
+  setPb(type,0);document.getElementById('pg-'+type).style.display='block';
   STEPS[type].forEach((_,i)=>setStep(type,i,''));
-  setSt(type,'run','BUILDING'); setBB(type,true);
-  setStep(type,0,'act'); setPb(type,5);
-  log(type,'Initializing build...','b');
+  setSt(type,'run','BUILDING');setBB(type,true);setStep(type,0,'act');setPb(type,5);
+  log(type,'Checking account and generation allowance...','b');
   document.getElementById('pg-'+type).scrollIntoView({behavior:'smooth',block:'nearest'});
-  if(icons[type]){const iu=await uploadIcon(type,tok); if(iu)p.inputs.icon_url=iu;}
+  let buildId=null;
   try{
-    const r=await ghFetch('/repos/'+OWNER+'/'+REPO+'/actions/workflows/'+p.wf+'/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:p.inputs})});
-    if(r.status!==204){const e=await r.json().catch(()=>({})); throw new Error(e.message||'HTTP '+r.status);}
-    log(type,'Build queued ✓','g'); setStep(type,0,'done'); setStep(type,1,'act'); setPb(type,15);
-    await new Promise(res=>setTimeout(res,5000));
-    const rr=await ghFetch('/repos/'+OWNER+'/'+REPO+'/actions/workflows/'+p.wf+'/runs?per_page=1');
-    const rd=await rr.json(); const run=rd.workflow_runs?.[0];
-    if(!run)throw new Error('Build run not found');
-    log(type,'Run #'+run.run_number+' started','b');
-    setStep(type,1,'done'); setStep(type,2,'act'); setPb(type,25);
-    const result=await pollRun(type,run.id);
-    if(result.conclusion==='success'){
-      setSt(type,'ok','SUCCESS'); log(type,'Build complete ✓','g');
-      showResult(type,true,run.id,run.html_url);
-      await saveHist(p.label,'success',run.html_url,p.type);
-    } else throw new Error('Build '+result.conclusion);
-  } catch(e){
-    setSt(type,'fail','FAILED'); log(type,'Error: '+e.message,'r');
-    showResult(type,false,null,'https://github.com/'+OWNER+'/'+REPO+'/actions');
+    const {data:sessionData,error:sessionError}=await supa.auth.getSession();
+    const accessToken=sessionData?.session?.access_token;
+    if(sessionError||!accessToken)throw new Error('Your sign-in session expired. Sign out and sign in again.');
+    const payload={action:'start',kind:type,requestId:crypto.randomUUID()};
+    if(type==='repo'){payload.repoUrl=p.inputs.repo_url;payload.buildType=p.inputs.build_type;}
+    else if(type==='url'){payload.websiteUrl=p.inputs.website_url;payload.appName=p.inputs.app_name;payload.packageName=p.inputs.package_name;payload.appColor=p.inputs.app_color;}
+    else if(type==='html'){payload.htmlUrl=p.inputs.html_url;payload.appName=p.inputs.app_name;payload.packageName=p.inputs.package_name;}
+    const response=await fetch(SUPA_URL+'/functions/v1/repo2apk-api',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':SUPA_KEY,'Authorization':'Bearer '+accessToken},
+      body:JSON.stringify(payload)
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok){
+      if(response.status===402){showMod('payMod');}
+      const err=new Error(result.error||'Build request failed (HTTP '+response.status+').');
+      err.status=response.status;throw err;
+    }
+    buildId=result.buildId;
+    if(!buildId)throw new Error('Build service did not return a build ID.');
+    log(type,'Build queued ✓','g');setStep(type,0,'done');setStep(type,1,'act');setPb(type,15);
+    log(type,'Build #'+buildId+' started','b');
+    await new Promise(res=>setTimeout(res,1200));
+    const buildResult=await pollBuild(type,buildId,accessToken);
+    if(buildResult.status==='success'){
+      setSt(type,'ok','SUCCESS');log(type,'Build complete ✓','g');
+      showResult(type,true,buildId,buildResult.runUrl);
+      await saveHist(p.label,'success',buildResult.runUrl,p.type);
+    }else{
+      throw new Error('Build failed. Open the GitHub Actions run for details.');
+    }
+  }catch(e){
+    setSt(type,'fail','FAILED');log(type,'Error: '+(e.message||'Build failed'),'r');
+    showResult(type,false,buildId,'https://github.com/'+OWNER+'/'+REPO+'/actions');
     await saveHist(p.label,'failed','https://github.com/'+OWNER+'/'+REPO+'/actions',p.type);
-  } finally { setBB(type,false); if(polls[type])clearInterval(polls[type]); }
+  }finally{
+    if(polls[type])clearTimeout(polls[type]);
+    setBB(type,false);
+  }
 }
 function chkLayout(){const m=window.innerWidth<960; const e=document.getElementById('mhist'); if(e)e.style.display=m?'block':'none';}
 window.addEventListener('resize',chkLayout);
