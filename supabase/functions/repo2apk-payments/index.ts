@@ -163,6 +163,18 @@ Deno.serve(async (req) => {
   if (userError || !userData.user) return json({ error: "Session is invalid or expired." }, 401);
   const user = userData.user;
 
+  // Grant lifetime access only to the owner's verified Supabase account.
+  if ((user.email || "").toLowerCase() === "borabannergeorge@gmail.com" && user.email_confirmed_at) {
+    const { error: ownerGrantError } = await admin.from("repo2apk_entitlements").upsert(
+      { user_id: user.id, lifetime: true, active_until: null },
+      { onConflict: "user_id" }
+    );
+    if (ownerGrantError) {
+      console.error("Owner lifetime entitlement grant failed:", ownerGrantError.message);
+      return json({ error: "Could not activate owner lifetime access." }, 500);
+    }
+  }
+
   if (requestAction === "entitlement") {
     const { data, error } = await admin.from("repo2apk_entitlements")
       .select("lifetime,active_until").eq("user_id", user.id).maybeSingle();
