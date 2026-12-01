@@ -25,6 +25,7 @@ jobs:
           version: ^2
 
       - name: Apply Repo2APK database migrations through Supabase Management API
+        continue-on-error: true
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: siubmhtduzortpftmmix
