@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - "client/**"
       - "public.html"
       - ".github/workflows/github-pages.yml"
   workflow_dispatch:
@@ -24,24 +23,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Install dependencies
-        working-directory: client
-        run: npm install
-      - name: Build frontend
-        working-directory: client
-        run: npm run build
-      - name: Publish legacy public.html redirect
-        run: cp public.html client/dist/public.html
+      - name: Prepare website from public.html
+        run: |
+          mkdir -p _site
+          cp public.html _site/index.html
+          cp public.html _site/public.html
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: client/dist
+          path: _site
 
   deploy:
     environment:
