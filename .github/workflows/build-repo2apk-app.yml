@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
       - '.github/workflows/build-repo2apk-app.yml'
   workflow_dispatch:
 
@@ -19,85 +23,18 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
-      - name: Install Android SDK
+          packages: platform-tools platforms;android-34 build-tools;34.0.0
+      - name: Validate native app source
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Create Android WebView project
-        run: |
-          rm -rf app
-          mkdir -p app/src/main/java/com/repo2apk/webapp app/src/main/res/values
-          cat > settings.gradle <<'EOF'
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-          rootProject.name = "Repo2APK"
-          include ':app'
-          EOF
-          cat > build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.7.3' apply false
-          }
-          EOF
-          cat > gradle.properties <<'EOF'
-          android.useAndroidX=true
-          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
-          EOF
-          cat > app/build.gradle <<'EOF'
-          plugins { id 'com.android.application' }
-          android {
-              namespace 'com.repo2apk.webapp'
-              compileSdk 35
-              defaultConfig {
-                  applicationId 'com.repo2apk.webapp'
-                  minSdk 23
-                  targetSdk 28
-                  versionCode 1
-                  versionName '1.0'
-              }
-          }
-          EOF
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.INTERNET"/>
-            <application android:label="Repo2APK" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true">
-              <activity android:name=".MainActivity" android:exported="true">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.category.LAUNCHER"/>
-                </intent-filter>
-              </activity>
-            </application>
-          </manifest>
-          EOF
-          cat > app/src/main/java/com/repo2apk/webapp/MainActivity.java <<'EOF'
-          package com.repo2apk.webapp;
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebSettings;
-          public class MainActivity extends Activity {
-            @Override public void onCreate(Bundle state) {
-              super.onCreate(state);
-              WebView web = new WebView(this);
-              setContentView(web);
-              WebSettings settings = web.getSettings();
-              settings.setJavaScriptEnabled(true);
-              settings.setDomStorageEnabled(true);
-              settings.setDatabaseEnabled(true);
-              settings.setAllowFileAccess(true);
-              web.setWebViewClient(new WebViewClient());
-              web.setWebChromeClient(new WebChromeClient());
-              web.loadUrl("https://lawalfataikola123.github.io/Repo2apk2/");
-            }
-          }
-          EOF
-      - name: Build installable APK
+          test -f app/src/main/java/com/example/webviewapp/MainActivity.java
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/res/drawable/ic_repo2apk.xml
+          grep -q 'play-services-ads' app/build.gradle
+          grep -q 'com.google.android.gms.ads.APPLICATION_ID' app/src/main/AndroidManifest.xml
+      - name: Build app with icon and AdMob
         run: |
           gradle assembleDebug --no-daemon
           mkdir -p output
@@ -108,6 +45,6 @@ jobs:
         with:
           tag_name: repo2apk-app-${{ github.run_id }}
           name: Repo2APK Android app
-          body: "Installable Android WebView APK for the Repo2APK2 GitHub Pages app."
+          body: "Repo2APK Android app built from the repository's native WebView project, including its launcher icon and AdMob integration."
           files: output/Repo2APK.apk
           prerelease: true
