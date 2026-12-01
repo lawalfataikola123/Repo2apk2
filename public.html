@@ -716,7 +716,9 @@ function upUI() { document.getElementById('credN').textContent = credits; docume
 function sw(n, el) { document.querySelectorAll('.tab').forEach(t => t.classList.remove('on')); ['repo','url','html'].forEach(v => { const e = document.getElementById('v-'+v); if(e) e.style.display='none'; }); el.classList.add('on'); document.getElementById('v-'+n).style.display = 'block'; }
 function getTok(type) { const t = document.getElementById(type+'Tok').value.trim() || localStorage.getItem('r2t'); if (t) localStorage.setItem('r2t', t); return t; }
 function saveTok() { const t = document.getElementById('tokIn').value.trim(); if (!t) return; localStorage.setItem('r2t', t); ['repoTok','urlTok','htmlTok'].forEach(id => { const e = document.getElementById(id); if(e) e.value = t; }); hideMod('tokMod'); }
-function saveTokFromSettings() { const t = document.getElementById('settingsTok').value.trim(); if (!t) return; localStorage.setItem('r2t', t); ['repoTok','urlTok','htmlTok'].forEach(id => { const e = document.getElementById(id); if(e) e.value = t; }); hideMod('setasync function doPay(planId) {
+function saveTokFromSettings() { const t = document.getElementById('settingsTok').value.trim(); if (!t) return; localStorage.setItem('r2t', t); ['repoTok','urlTok','htmlTok'].forEach(id => { const e = document.getElementById(id); if(e) e.value = t; }); hideMod('settingsMod'); }
+
+async function doPay(planId) {
   if (!currentUser) { alert('Please sign in first'); return; }
   const message = document.getElementById('repo2apkPaymentMessage');
   message.className = 'auth-msg';
@@ -746,9 +748,6 @@ async function handlePaymentSuccess() {
   alert('Payment verification is handled securely by Repo2APK. Access updates after confirmation.');
 }
 
-x_ref || data.transaction_id));
-  }
-}
 
 function pickIcon(type, inp) { const f = inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = e => { icons[type] = e.target.result; document.getElementById('it-'+type).innerHTML = '<img src="'+e.target.result+'">'; document.getElementById('iz-'+type).classList.add('picked'); }; r.readAsDataURL(f); }
 function clrIcon(type) { icons[type] = null; const em = {repo:'📱', url:'🌐', html:'📄'}; document.getElementById('it-'+type).innerHTML = '<span>'+em[type]+'</span>'; document.getElementById('iz-'+type).classList.remove('picked'); document.getElementById('if-'+type).value = ''; }
