@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "client/**"
+      - "public.html"
       - ".github/workflows/github-pages.yml"
   workflow_dispatch:
 
@@ -33,6 +34,8 @@ jobs:
       - name: Build frontend
         working-directory: client
         run: npm run build
+      - name: Publish legacy public.html redirect
+        run: cp ../public.html dist/public.html
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
