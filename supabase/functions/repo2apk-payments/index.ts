@@ -206,7 +206,19 @@ Deno.serve(async (req) => {
     const result = await response.json().catch(() => ({}));
     if (!response.ok || result.status !== "success" || !result.data?.link) {
       await admin.from("repo2apk_payment_orders").update({ status: "failed" }).eq("tx_ref", txRef);
-      return json({ error: "Could not start Flutterwave checkout." }, 502);
+      const providerMessage = typeof result.message === "string" ? result.message.slice(0, 240) : "Flutterwave returned an unexpected response.";
+      console.error("Flutterwave checkout rejected:", {
+        httpStatus: response.status,
+        providerStatus: result.status || null,
+        providerMessage,
+        plan: plan.id,
+        currency: plan.currency,
+        amount: plan.amount
+      });
+      return json({
+        error: "Flutterwave rejected checkout: " + providerMessage,
+        providerHttpStatus: response.status
+      }, 502);
     }
     return json({ txRef, checkoutUrl: result.data.link });
   }
