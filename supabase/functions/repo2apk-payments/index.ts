@@ -194,7 +194,7 @@ Deno.serve(async (req) => {
     if (!plan || !Number.isFinite(plan.amount) || plan.amount <= 0) return json({ error: "Choose a valid plan." }, 400);
     const { data: current } = await admin.from("repo2apk_entitlements")
       .select("lifetime,active_until").eq("user_id", user.id).maybeSingle();
-    if (current?.lifetime) return json({ error: "Lifetime access is already active." }, 409);
+    if (current?.lifetime) return json({ entitlement: { active: true, plan: "lifetime", lifetime: true, expiresAt: null }, alreadyActive: true });
 
     const txRef = "repo2apk_" + crypto.randomUUID();
     const { error: orderError } = await admin.from("repo2apk_payment_orders").insert({
