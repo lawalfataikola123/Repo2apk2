@@ -1,4 +1,5 @@
 name: URL to APK
+run-name: Repo2APK-${{ inputs.build_id || github.run_id }}
 
 on:
   workflow_dispatch:
@@ -19,6 +20,11 @@ on:
         description: 'App Theme Color (hex without #)'
         required: false
         default: '2196F3'
+      build_id:
+        description: 'Repo2APK database build ID (optional)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -402,7 +408,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.event.inputs.app_name }}-webview-apk
+          name: repo2apk-${{ inputs.build_id || github.run_id }}
           path: /tmp/final.apk
           retention-days: 7
 
