@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
       .order("created_at", { ascending: false })
       .limit(50);
     if (error) return json({ error: "Could not load build history." }, 500);
-    return json({ builds: data || [] });
+    return json({ builds: (data || []).map((item: any) => ({ ...item, repo_url: item.repo_url.startsWith("repo2apk:") ? item.repo_url.slice(item.repo_url.indexOf("|") + 1) : item.repo_url, build_type: item.repo_url.startsWith("repo2apk:url|") ? "url" : item.repo_url.startsWith("repo2apk:html|") ? "html" : item.build_type })) });
   }
 
   if (action === "wallet") {
@@ -159,10 +159,11 @@ Deno.serve(async (req) => {
       }
     }
 
-    const storedBuildType = kind === "repo" ? buildType : kind;
+    const storedBuildType = kind === "repo" ? buildType : "auto";
+    const storedSource = kind === "repo" ? sourceUrl : `repo2apk:${kind}|${sourceUrl}`;
     const { data: build, error: insertError } = await admin
       .from("repo2apk_builds")
-      .insert({ id: requestId, user_id: userId, repo_url: sourceUrl, build_type: storedBuildType, status: "queued" })
+      .insert({ id: requestId, user_id: userId, repo_url: storedSource, build_type: storedBuildType, status: "queued" })
       .select("id")
       .single();
     if (insertError || !build) {
@@ -224,8 +225,8 @@ Deno.serve(async (req) => {
     }
 
     if (!build.github_run_id) {
-      const workflowFile = build.build_type === "url" ? "url-to-apk.yml"
-        : build.build_type === "html" ? "html-to-apk.yml" : "build-apk.yml";
+      const workflowFile = build.repo_url.startsWith("repo2apk:url|") ? "url-to-apk.yml"
+        : build.repo_url.startsWith("repo2apk:html|") ? "html-to-apk.yml" : "build-apk.yml";
       const runsRes = await fetch(
         `https://api.github.com/repos/${githubRepo}/actions/workflows/${workflowFile}/runs?branch=main&event=workflow_dispatch&per_page=30`,
         { headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json" } },
