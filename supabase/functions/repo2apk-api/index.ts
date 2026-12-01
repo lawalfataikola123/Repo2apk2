@@ -78,19 +78,59 @@ Deno.serve(async (req) => {
 
   if (action === "start") {
     if (!githubToken) return json({ error: "Build service is not configured yet." }, 503);
-    let repoUrl = String(body.repoUrl || "").trim();
-    if (repoUrl.endsWith(".git")) repoUrl = repoUrl.slice(0, -4);
-    if (repoUrl.endsWith("/")) repoUrl = repoUrl.slice(0, -1);
+    const kind = String(body.kind || "repo");
     const buildType = String(body.buildType || "auto");
-    const validRepo = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoUrl);
-    if (!validRepo) return json({ error: "Enter a valid public GitHub repository URL." }, 400);
-    if (!["auto", "gradle"].includes(buildType)) {
-      return json({ error: "This workflow currently supports Auto Detect and Native Android/Gradle builds." }, 400);
+    let sourceUrl = "";
+    let workflowFile = "build-apk.yml";
+    let inputs: Record<string, string> = {};
+
+    if (kind === "repo") {
+      sourceUrl = String(body.repoUrl || "").trim();
+      if (sourceUrl.endsWith(".git")) sourceUrl = sourceUrl.slice(0, -4);
+      if (sourceUrl.endsWith("/")) sourceUrl = sourceUrl.slice(0, -1);
+      if (!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(sourceUrl)) {
+        return json({ error: "Enter a valid public GitHub repository URL." }, 400);
+      }
+      if (!["auto", "gradle"].includes(buildType)) {
+        return json({ error: "Choose Auto Detect or Native Android/Gradle." }, 400);
+      }
+      inputs = { repo_url: sourceUrl, build_type: buildType };
+    } else if (kind === "url") {
+      sourceUrl = String(body.websiteUrl || "").trim();
+      const appName = String(body.appName || "My App").trim();
+      const packageName = String(body.packageName || "com.repo2apk.app").trim().toLowerCase();
+      const appColor = String(body.appColor || "2196F3").trim().replace(/^#/, "");
+      if (!/^https:\/\/[^\s]+$/i.test(sourceUrl)) return json({ error: "Enter a valid HTTPS website URL." }, 400);
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,39}$/.test(appName)) return json({ error: "App name must be 1–40 simple characters." }, 400);
+      if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,}$/.test(packageName)) return json({ error: "Enter a valid Android package name." }, 400);
+      if (!/^[0-9a-f]{6}$/i.test(appColor)) return json({ error: "Theme color must be six hex digits." }, 400);
+      workflowFile = "url-to-apk.yml";
+      inputs = { website_url: sourceUrl, app_name: appName, package_name: packageName, app_color: appColor.toUpperCase() };
+    } else if (kind === "html") {
+      sourceUrl = String(body.htmlUrl || "").trim();
+      const appName = String(body.appName || "My HTML App").trim();
+      const packageName = String(body.packageName || "com.repo2apk.htmlapp").trim().toLowerCase();
+      if (!/^https:\/\/[^\s]+$/i.test(sourceUrl)) return json({ error: "Enter a valid HTTPS HTML or ZIP URL." }, 400);
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,39}$/.test(appName)) return json({ error: "App name must be 1–40 simple characters." }, 400);
+      if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,}$/.test(packageName)) return json({ error: "Enter a valid Android package name." }, 400);
+      workflowFile = "html-to-apk.yml";
+      inputs = { html_url: sourceUrl, app_name: appName, package_name: packageName };
+    } else {
+      return json({ error: "Choose a supported build type." }, 400);
     }
 
     const requestId = String(body.requestId || crypto.randomUUID());
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
       return json({ error: "Invalid build request ID." }, 400);
+    }
+
+    // Ensure the verified owner gets the lifetime entitlement before consuming a build.
+    if ((userData.user.email || "").toLowerCase() === "borabannergeorge@gmail.com" && userData.user.email_confirmed_at) {
+      const { error: ownerGrantError } = await admin.from("repo2apk_entitlements").upsert(
+        { user_id: userId, lifetime: true, active_until: null },
+        { onConflict: "user_id" }
+      );
+      if (ownerGrantError) return json({ error: "Could not activate owner lifetime access." }, 500);
     }
 
     const { data: entitlement, error: entitlementError } = await admin
@@ -112,16 +152,17 @@ Deno.serve(async (req) => {
       if (!data?.allowed) {
         const { data: wallet } = await admin.rpc("repo2apk_get_generation_wallet", { p_user_id: userId });
         return json({
-          error: "You used your 3 free builds. Pay for one build or watch a rewarded ad to unlock one more.",
+          error: "You used your 3 free builds. Buy one generation credit or watch a rewarded ad.",
           code: "GENERATION_LIMIT",
           wallet: wallet
         }, 402);
       }
     }
 
+    const storedBuildType = kind === "repo" ? buildType : kind;
     const { data: build, error: insertError } = await admin
       .from("repo2apk_builds")
-      .insert({ id: requestId, user_id: userId, repo_url: repoUrl, build_type: buildType, status: "queued" })
+      .insert({ id: requestId, user_id: userId, repo_url: sourceUrl, build_type: storedBuildType, status: "queued" })
       .select("id")
       .single();
     if (insertError || !build) {
@@ -130,7 +171,7 @@ Deno.serve(async (req) => {
     }
 
     const dispatch = await fetch(
-      `https://api.github.com/repos/${githubRepo}/actions/workflows/build-apk.yml/dispatches`,
+      `https://api.github.com/repos/${githubRepo}/actions/workflows/${workflowFile}/dispatches`,
       {
         method: "POST",
         headers: {
@@ -141,7 +182,7 @@ Deno.serve(async (req) => {
         },
         body: JSON.stringify({
           ref: "main",
-          inputs: { repo_url: repoUrl, build_type: buildType, build_id: build.id },
+          inputs: { ...inputs, build_id: build.id },
         }),
       },
     );
@@ -176,7 +217,7 @@ Deno.serve(async (req) => {
       );
       if (!artifactsRes.ok) return json({ error: "Could not retrieve build artifact." }, 502);
       const artifacts = await artifactsRes.json();
-      const artifact = (artifacts.artifacts || []).find((item: { name: string; expired: boolean }) => item.name === "app-debug" && !item.expired);
+      const artifact = (artifacts.artifacts || []).find((item: { name: string; expired: boolean }) => item.name === `repo2apk-${build.id}` && !item.expired);
       if (!artifact) return json({ error: "Build artifact has expired or is missing." }, 404);
       const archive = await fetch(
         `https://api.github.com/repos/${githubRepo}/actions/artifacts/${artifact.id}/zip`,
@@ -188,8 +229,10 @@ Deno.serve(async (req) => {
     }
 
     if (!build.github_run_id) {
+      const workflowFile = build.build_type === "url" ? "url-to-apk.yml"
+        : build.build_type === "html" ? "html-to-apk.yml" : "build-apk.yml";
       const runsRes = await fetch(
-        `https://api.github.com/repos/${githubRepo}/actions/workflows/build-apk.yml/runs?branch=main&event=workflow_dispatch&per_page=30`,
+        `https://api.github.com/repos/${githubRepo}/actions/workflows/${workflowFile}/runs?branch=main&event=workflow_dispatch&per_page=30`,
         { headers: { Authorization: `Bearer ${githubToken}`, Accept: "application/vnd.github+json" } },
       );
       if (runsRes.ok) {
@@ -227,7 +270,7 @@ Deno.serve(async (req) => {
         if (status === "failed") await admin.rpc("repo2apk_refund_generation", { p_request_id: build.id });
       }
     }
-    return json({ build });
+    return json({ build, runUrl: build.github_run_id ? `https://github.com/${githubRepo}/actions/runs/${build.github_run_id}` : null });
   }
 
   return json({ error: "Unknown action." }, 400);
