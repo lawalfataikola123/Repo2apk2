@@ -51,3 +51,5 @@ jobs:
           body: "Repo2APK Android app built from the repository's native WebView project, including its launcher icon and AdMob integration."
           files: output/Repo2APK.apk
           prerelease: true
+
+# Rebuild verification: preserve the existing native WebView and AdMob configuration.
