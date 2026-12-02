@@ -46,6 +46,7 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView webView;
     private AdView bannerAd;
+    private FrameLayout bannerAdSlot;
     private FrameLayout nativeAdSlot;
     private InterstitialAd interstitialAd;
     private boolean adFree = false;
@@ -71,6 +72,11 @@ public class MainActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
 
+        bannerAdSlot = new FrameLayout(this);
+        bannerAdSlot.setVisibility(View.GONE);
+        root.addView(bannerAdSlot, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
+
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
@@ -79,7 +85,15 @@ public class MainActivity extends AppCompatActivity {
         // Register the Android bridge BEFORE the first page load. Adding it from
         // onPageStarted is too late for the current document's JavaScript context.
         webView.addJavascriptInterface(new Repo2APKBridge(), "Repo2APKAds");
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                // The web page's top placeholder is replaced by the native AdMob banner.
+                view.evaluateJavascript(
+                        "var topAd=document.getElementById('adTop');if(topAd){topAd.style.display='none';}",
+                        null);
+            }
+        });
 
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -120,11 +134,11 @@ public class MainActivity extends AppCompatActivity {
         bannerAd.setAdListener(new AdListener() {
             @Override public void onAdLoaded() {
                 showAdStatus("Banner loaded.");
-                if (!adFree && bannerAd.getParent() == null) {
-                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    ((LinearLayout) webView.getParent()).addView(bannerAd, params);
+                if (bannerAd.getParent() == null) {
+                    bannerAdSlot.addView(bannerAd, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
                 }
+                bannerAdSlot.setVisibility(adFree ? View.GONE : View.VISIBLE);
                 bannerAd.setVisibility(adFree ? View.GONE : View.VISIBLE);
             }
             @Override public void onAdFailedToLoad(LoadAdError error) {
@@ -294,6 +308,7 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 adFree = enabled;
                 if (bannerAd != null) bannerAd.setVisibility(enabled ? View.GONE : View.VISIBLE);
+                if (bannerAdSlot != null) bannerAdSlot.setVisibility(enabled ? View.GONE : (bannerAd != null && bannerAd.getParent() != null ? View.VISIBLE : View.GONE));
                 if (nativeAdSlot != null) nativeAdSlot.setVisibility(enabled ? View.GONE : View.VISIBLE);
                 if (!enabled && currentNativeAd == null) loadNativeAd();
             });
