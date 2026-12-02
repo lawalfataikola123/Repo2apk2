@@ -76,17 +76,10 @@ public class MainActivity extends AppCompatActivity {
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setAllowFileAccess(false);
         webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                if (url != null && url.startsWith("https://" + SITE_HOST + "/")) {
-                    view.addJavascriptInterface(new Repo2APKBridge(), "Repo2APKAds");
-                } else {
-                    view.removeJavascriptInterface("Repo2APKAds");
-                }
-                super.onPageStarted(view, url, favicon);
-            }
-        });
+        // Register the Android bridge BEFORE the first page load. Adding it from
+        // onPageStarted is too late for the current document's JavaScript context.
+        webView.addJavascriptInterface(new Repo2APKBridge(), "Repo2APKAds");
+        webView.setWebViewClient(new WebViewClient());
 
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
