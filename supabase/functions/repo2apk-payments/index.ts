@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   const action = url.searchParams.get("action") || (req.method === "POST" ? "": "");
 
-  if (action === "admob-ssv" && req.method === "GET") {
+  if (req.method === "GET" && (action === "admob-ssv" || (url.searchParams.has("signature") && url.searchParams.has("key_id")))) {
     try {
       if (!await verifyAdmobCallback(url)) return new Response("Invalid AdMob signature", { status: 401 });
       const customData = url.searchParams.get("custom_data") || "";
