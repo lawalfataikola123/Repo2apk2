@@ -2,6 +2,11 @@ name: Deploy Repo2APK payment function
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/repo2apk-payments/**'
+      - '.github/workflows/deploy-repo2apk-payments.yml'
 
 permissions:
   contents: read
