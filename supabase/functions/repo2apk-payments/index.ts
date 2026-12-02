@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
       const customData = url.searchParams.get("custom_data") || "";
       const transactionId = url.searchParams.get("transaction_id") || "";
       const rewardAmount = Number(url.searchParams.get("reward_amount"));
-      const expectedAdUnit = Deno.env.get("ADMOB_REWARDED_AD_UNIT_ID") || "ca-app-pub-3940256099942544/5224354917";
+      const expectedAdUnit = Deno.env.get("ADMOB_REWARDED_AD_UNIT_ID") || "ca-app-pub-1436409572574003/6406622982";
       const expectedAdUnitId = expectedAdUnit.split("/").pop();
       const callbackAdUnit = url.searchParams.get("ad_unit") || "";
       if (!customData || !transactionId || rewardAmount !== 1 ||
