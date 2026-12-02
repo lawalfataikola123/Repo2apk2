@@ -51,6 +51,17 @@ public class MainActivity extends AppCompatActivity {
     private boolean adFree = false;
     private long lastInterstitialAt = 0L;
     private NativeAd currentNativeAd;
+    private TextView adDiagnostics;
+
+    private void showAdStatus(String message) {
+        android.util.Log.w("Repo2APK-AdMob", message);
+        runOnUiThread(() -> {
+            if (adDiagnostics != null) {
+                adDiagnostics.setText("AdMob: " + message);
+                adDiagnostics.setVisibility(View.VISIBLE);
+            }
+        });
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,6 +91,14 @@ public class MainActivity extends AppCompatActivity {
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        adDiagnostics = new TextView(this);
+        adDiagnostics.setTextColor(Color.DKGRAY);
+        adDiagnostics.setTextSize(10);
+        adDiagnostics.setPadding(dp(8), dp(4), dp(8), dp(4));
+        adDiagnostics.setText("AdMob: initializing...");
+        root.addView(adDiagnostics, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         nativeAdSlot = new FrameLayout(this);
         root.addView(nativeAdSlot, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -87,6 +106,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(root);
 
         MobileAds.initialize(this, initializationStatus -> {
+            showAdStatus("SDK initialized; requesting ads.");
             loadBanner();
             loadNativeAd();
             loadInterstitial();
@@ -106,6 +126,7 @@ public class MainActivity extends AppCompatActivity {
         bannerAd.setAdSize(AdSize.BANNER);
         bannerAd.setAdListener(new AdListener() {
             @Override public void onAdLoaded() {
+                showAdStatus("Banner loaded.");
                 if (!adFree && bannerAd.getParent() == null) {
                     LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -113,7 +134,9 @@ public class MainActivity extends AppCompatActivity {
                 }
                 bannerAd.setVisibility(adFree ? View.GONE : View.VISIBLE);
             }
-            @Override public void onAdFailedToLoad(LoadAdError error) { }
+            @Override public void onAdFailedToLoad(LoadAdError error) {
+                showAdStatus("Banner failed: code=" + error.getCode() + ", domain=" + error.getDomain() + ", " + error.getMessage());
+            }
         });
         bannerAd.loadAd(new AdRequest.Builder().build());
     }
@@ -123,6 +146,7 @@ public class MainActivity extends AppCompatActivity {
                 .forNativeAd(ad -> {
                     if (currentNativeAd != null) currentNativeAd.destroy();
                     currentNativeAd = ad;
+                    showAdStatus("Native ad loaded.");
                     NativeAdView adView = createNativeAdView(ad);
                     nativeAdSlot.removeAllViews();
                     nativeAdSlot.addView(adView);
@@ -132,7 +156,9 @@ public class MainActivity extends AppCompatActivity {
                         .setVideoOptions(new VideoOptions.Builder().setStartMuted(true).build())
                         .build())
                 .withAdListener(new AdListener() {
-                    @Override public void onAdFailedToLoad(LoadAdError error) { }
+                    @Override public void onAdFailedToLoad(LoadAdError error) {
+                        showAdStatus("Native ad failed: code=" + error.getCode() + ", domain=" + error.getDomain() + ", " + error.getMessage());
+                    }
                 })
                 .build();
         loader.loadAd(new AdRequest.Builder().build());
@@ -190,8 +216,8 @@ public class MainActivity extends AppCompatActivity {
     private void loadInterstitial() {
         InterstitialAd.load(this, INTERSTITIAL_ID, new AdRequest.Builder().build(),
                 new InterstitialAdLoadCallback() {
-                    @Override public void onAdLoaded(InterstitialAd ad) { interstitialAd = ad; }
-                    @Override public void onAdFailedToLoad(LoadAdError error) { interstitialAd = null; }
+                    @Override public void onAdLoaded(InterstitialAd ad) { interstitialAd = ad; showAdStatus("Interstitial loaded."); }
+                    @Override public void onAdFailedToLoad(LoadAdError error) { interstitialAd = null; showAdStatus("Interstitial failed: code=" + error.getCode() + ", " + error.getMessage()); }
                 });
     }
 
@@ -232,6 +258,7 @@ public class MainActivity extends AppCompatActivity {
                             });
                         }
                         @Override public void onAdFailedToLoad(LoadAdError error) {
+                            showAdStatus("Rewarded interstitial failed: code=" + error.getCode() + ", domain=" + error.getDomain() + ", " + error.getMessage());
                             notifyRewardResult(false);
                         }
                     });
@@ -254,6 +281,7 @@ public class MainActivity extends AppCompatActivity {
                     });
                 }
                 @Override public void onAdFailedToLoad(LoadAdError error) {
+                    showAdStatus("Rewarded ad failed: code=" + error.getCode() + ", domain=" + error.getDomain() + ", " + error.getMessage());
                     notifyRewardResult(false);
                 }
             });
