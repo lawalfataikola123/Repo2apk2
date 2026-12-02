@@ -102,7 +102,13 @@ Deno.serve(async (req) => {
       const expectedAdUnit = Deno.env.get("ADMOB_REWARDED_AD_UNIT_ID") || "ca-app-pub-1436409572574003/6406622982";
       const expectedAdUnitId = expectedAdUnit.split("/").pop();
       const callbackAdUnit = url.searchParams.get("ad_unit") || "";
-      if (!customData || !transactionId || rewardAmount !== 1 ||
+      // AdMob's "Verify URL" test callback may be signed but omit the
+      // app-specific custom_data/session ID. Acknowledge it without granting
+      // a reward; real rewarded callbacks must include both values.
+      if (!customData || !transactionId) {
+        return new Response("Callback URL verified", { status: 200 });
+      }
+      if (rewardAmount !== 1 ||
           (callbackAdUnit !== expectedAdUnit && callbackAdUnit !== expectedAdUnitId)) {
         return new Response("Invalid reward details", { status: 400 });
       }
