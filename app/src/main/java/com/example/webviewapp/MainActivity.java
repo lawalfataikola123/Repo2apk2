@@ -3,6 +3,17 @@ package com.example.webviewapp;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.appcompat.app.AlertDialog;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -53,6 +64,8 @@ public class MainActivity extends AppCompatActivity {
     private long lastInterstitialAt = 0L;
     private NativeAd currentNativeAd;
     private TextView adDiagnostics;
+    private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
+    private static final String RELEASES_API = "https://api.github.com/repos/lawalfataikola123/Repo2apk2/releases?per_page=20";
 
     private void showAdStatus(String message) {
         android.util.Log.w("Repo2APK-AdMob", message);
@@ -119,6 +132,85 @@ public class MainActivity extends AppCompatActivity {
             loadInterstitial();
         });
         webView.loadUrl(SITE_URL);
+        checkForAppUpdate();
+    }
+
+
+    // Checks GitHub Releases for a newer signed APK. The user chooses when to install it.
+    private void checkForAppUpdate() {
+        updateExecutor.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(RELEASES_API).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(15000);
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("User-Agent", "Repo2APK-Android");
+                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) return;
+
+                StringBuilder response = new StringBuilder();
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(connection.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) response.append(line);
+                }
+
+                JSONArray releases = new JSONArray(response.toString());
+                int currentVersionCode = BuildConfig.VERSION_CODE;
+                for (int i = 0; i < releases.length(); i++) {
+                    JSONObject release = releases.getJSONObject(i);
+                    if (release.optBoolean("draft", false)) continue;
+                    String body = release.optString("body", "");
+                    Matcher codeMatcher = Pattern.compile("(?im)^\\s*Version code:\\s*(\\d+)\\s*$").matcher(body);
+                    if (!codeMatcher.find()) continue;
+                    int latestVersionCode = Integer.parseInt(codeMatcher.group(1));
+                    if (latestVersionCode <= currentVersionCode) continue;
+
+                    String versionName = "new version";
+                    Matcher nameMatcher = Pattern.compile("(?im)^\\s*Version:\\s*([^\\r\\n]+)").matcher(body);
+                    if (nameMatcher.find()) versionName = nameMatcher.group(1).trim();
+
+                    JSONArray assets = release.optJSONArray("assets");
+                    if (assets == null) continue;
+                    String apkUrl = null;
+                    for (int a = 0; a < assets.length(); a++) {
+                        JSONObject asset = assets.getJSONObject(a);
+                        if ("Repo2APK.apk".equalsIgnoreCase(asset.optString("name"))) {
+                            apkUrl = asset.optString("browser_download_url", null);
+                            break;
+                        }
+                    }
+                    if (apkUrl == null || apkUrl.isEmpty()) continue;
+
+                    final String updateUrl = apkUrl;
+                    final String updateVersion = versionName;
+                    runOnUiThread(() -> showUpdateDialog(updateVersion, updateUrl));
+                    break;
+                }
+            } catch (Exception error) {
+                android.util.Log.w("Repo2APK-Update", "Update check failed: " + error.getMessage());
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
+    private void showUpdateDialog(String versionName, String apkUrl) {
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Repo2APK update available")
+                .setMessage("Version " + versionName + " is available. Update now to get the latest improvements.")
+                .setCancelable(true)
+                .setNegativeButton("Later", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("Update now", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)));
+                    } catch (Exception error) {
+                        android.util.Log.e("Repo2APK-Update", "Could not open APK download", error);
+                    }
+                })
+                .show();
     }
 
     private int dp(float value) {
@@ -353,6 +445,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         if (bannerAd != null) bannerAd.destroy();
         if (currentNativeAd != null) currentNativeAd.destroy();
+        updateExecutor.shutdownNow();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
