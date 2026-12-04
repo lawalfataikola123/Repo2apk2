@@ -62,6 +62,16 @@ jobs:
           grep -q 'play-services-ads' app/build.gradle
           grep -q 'com.google.android.gms.ads.APPLICATION_ID' app/src/main/AndroidManifest.xml
 
+      - name: Read app version for update feed
+        id: app_version
+        run: |
+          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName "\([^"]*\)".*/\1/p' app/build.gradle | head -n 1)
+          VERSION_CODE=$(sed -n 's/^[[:space:]]*versionCode \([0-9][0-9]*\).*/\1/p' app/build.gradle | head -n 1)
+          test -n "$VERSION_NAME"
+          test -n "$VERSION_CODE"
+          echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
       - name: Build signed release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -79,6 +89,10 @@ jobs:
         with:
           tag_name: repo2apk-app-${{ github.run_id }}
           name: Repo2APK Android app
-          body: "Repo2APK Android app, version 1.3, signed with the permanent Repo2APK release key. Existing WebView and AdMob configuration retained."
+          body: |
+            Repo2APK Android app update.
+            Version: ${{ env.APP_VERSION_NAME }}
+            Version code: ${{ env.APP_VERSION_CODE }}
+            Signed with the permanent Repo2APK release key. Existing WebView and AdMob configuration retained.
           files: output/Repo2APK.apk
           prerelease: true
