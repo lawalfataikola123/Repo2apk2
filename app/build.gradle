@@ -6,6 +6,10 @@ android {
     namespace 'com.example.webviewapp'
     compileSdk 34
 
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
         applicationId "com.repo2apk.app"
         minSdk 23
@@ -16,7 +20,7 @@ android {
 
     signingConfigs {
         release {
-            storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            storeFile file(System.getenv("ANDROID_KEYSTORE_PATH") ?: "${rootDir}/debug.keystore")
             storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias System.getenv("ANDROID_KEY_ALIAS")
             keyPassword System.getenv("ANDROID_KEY_PASSWORD")
