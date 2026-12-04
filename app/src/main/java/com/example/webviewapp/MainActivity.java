@@ -289,7 +289,12 @@ public class MainActivity extends AppCompatActivity {
                 }
                 @Override public void onAdFailedToLoad(LoadAdError error) {
                     showAdStatus("Rewarded ad failed: code=" + error.getCode() + ", domain=" + error.getDomain() + ", " + error.getMessage());
-                    notifyRewardResult(false);
+                    if (error.getCode() == 3) {
+                        showAdStatus("Rewarded ad has no fill; trying the alternate rewarded-interstitial unit.");
+                        loadRewarded(sessionId, true);
+                    } else {
+                        notifyRewardResult(false);
+                    }
                 }
             });
         }
