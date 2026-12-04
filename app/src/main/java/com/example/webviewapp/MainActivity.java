@@ -4,6 +4,15 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.content.Intent;
+import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.app.DownloadManager;
+import android.database.Cursor;
+import android.os.Build;
+import android.provider.Settings;
+import android.content.pm.PackageManager;
+import androidx.core.content.FileProvider;
 import android.net.Uri;
 import androidx.appcompat.app.AlertDialog;
 import org.json.JSONArray;
@@ -65,6 +74,18 @@ public class MainActivity extends AppCompatActivity {
     private NativeAd currentNativeAd;
     private TextView adDiagnostics;
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
+    private static final int INSTALL_PERMISSION_REQUEST = 7301;
+    private long pendingDownloadId = -1L;
+    private android.net.Uri pendingApkUri;
+    private boolean downloadReceiverRegistered = false;
+    private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())
+                    && intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) == pendingDownloadId) {
+                handleUpdateDownloadComplete();
+            }
+        }
+    };
     private static final String RELEASES_API = "https://api.github.com/repos/lawalfataikola123/Repo2apk2/releases?per_page=20";
 
     private void showAdStatus(String message) {
@@ -131,6 +152,10 @@ public class MainActivity extends AppCompatActivity {
             loadNativeAd();
             loadInterstitial();
         });
+        IntentFilter downloadFilter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        androidx.core.content.ContextCompat.registerReceiver(this, downloadReceiver, downloadFilter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        downloadReceiverRegistered = true;
         webView.loadUrl(SITE_URL);
         checkForAppUpdate();
     }
@@ -204,13 +229,77 @@ public class MainActivity extends AppCompatActivity {
                 .setCancelable(true)
                 .setNegativeButton("Later", (dialog, which) -> dialog.dismiss())
                 .setPositiveButton("Update now", (dialog, which) -> {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)));
-                    } catch (Exception error) {
-                        android.util.Log.e("Repo2APK-Update", "Could not open APK download", error);
-                    }
+                    downloadAndInstallUpdate(apkUrl);
                 })
                 .show();
+    }
+
+
+    private void downloadAndInstallUpdate(String apkUrl) {
+        try {
+            DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            if (manager == null) throw new IllegalStateException("Download service unavailable");
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(apkUrl));
+            request.setTitle("Repo2APK update");
+            request.setDescription("Downloading the latest Repo2APK version");
+            request.setMimeType("application/vnd.android.package-archive");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_DOWNLOADS, "Repo2APK-update.apk");
+            pendingDownloadId = manager.enqueue(request);
+            new AlertDialog.Builder(this)
+                    .setTitle("Downloading update")
+                    .setMessage("Repo2APK is downloading the update. Android will ask you to confirm installation when the download finishes.")
+                    .setPositiveButton("OK", null)
+                    .show();
+        } catch (Exception error) {
+            android.util.Log.e("Repo2APK-Update", "Update download could not start", error);
+            new AlertDialog.Builder(this).setTitle("Download failed")
+                    .setMessage("The update could not be downloaded. Please try again.")
+                    .setPositiveButton("OK", null).show();
+        }
+    }
+
+    private void handleUpdateDownloadComplete() {
+        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        if (manager == null || pendingDownloadId < 0) return;
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(pendingDownloadId);
+        try (Cursor cursor = manager.query(query)) {
+            if (cursor == null || !cursor.moveToFirst()) return;
+            int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if (status != DownloadManager.STATUS_SUCCESSFUL) {
+                new AlertDialog.Builder(this).setTitle("Update download failed")
+                        .setMessage("The APK could not be downloaded. Check your internet connection and try again.")
+                        .setPositiveButton("OK", null).show();
+                return;
+            }
+            Uri downloadedUri = manager.getUriForDownloadedFile(pendingDownloadId);
+            if (downloadedUri == null) return;
+            java.io.File apkFile = new java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "Repo2APK-update.apk");
+            pendingApkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
+            launchUpdateInstaller();
+        } catch (Exception error) {
+            android.util.Log.e("Repo2APK-Update", "Could not prepare downloaded update", error);
+        }
+    }
+
+    private void launchUpdateInstaller() {
+        if (pendingApkUri == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            Intent permissionIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName()));
+            startActivityForResult(permissionIntent, INSTALL_PERMISSION_REQUEST);
+            return;
+        }
+        Intent installIntent = new Intent(Intent.ACTION_VIEW);
+        installIntent.setDataAndType(pendingApkUri, "application/vnd.android.package-archive");
+        installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(installIntent);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == INSTALL_PERMISSION_REQUEST) launchUpdateInstaller();
     }
 
     private int dp(float value) {
@@ -445,6 +534,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         if (bannerAd != null) bannerAd.destroy();
         if (currentNativeAd != null) currentNativeAd.destroy();
+        if (downloadReceiverRegistered) unregisterReceiver(downloadReceiver);
         updateExecutor.shutdownNow();
         if (webView != null) webView.destroy();
         super.onDestroy();
