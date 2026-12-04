@@ -72,8 +72,6 @@ public class MainActivity extends AppCompatActivity {
     private boolean adFree = false;
     private long lastInterstitialAt = 0L;
     private NativeAd currentNativeAd;
-    private TextView adDiagnostics;
-    private boolean adDiagnosticDialogShown = false;
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private static final int INSTALL_PERMISSION_REQUEST = 7301;
     private long pendingDownloadId = -1L;
@@ -90,23 +88,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String RELEASES_API = "https://api.github.com/repos/lawalfataikola123/Repo2apk2/releases?per_page=20";
 
     private void showAdStatus(String message) {
-        android.util.Log.w("Repo2APK-AdMob", message);
-        runOnUiThread(() -> {
-            if (adDiagnostics != null) {
-                adDiagnostics.setText("AdMob: " + message);
-                adDiagnostics.setVisibility(View.VISIBLE);
-            }
-            if (message != null && message.toLowerCase(java.util.Locale.US).contains("failed:")
-                    && !adDiagnosticDialogShown && !isFinishing() && !isDestroyed()) {
-                adDiagnosticDialogShown = true;
-                new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Repo2APK ad loading problem")
-                        .setMessage(message + "\n\nThis diagnostic helps identify why AdMob is not showing ads. Please note the error code and message.")
-                        .setPositiveButton("OK", (dialog, which) -> dialog.dismiss())
-                        .setOnDismissListener(dialog -> adDiagnosticDialogShown = false)
-                        .show();
-            }
-        });
+        android.util.Log.d("Repo2APK-AdMob", message);
     }
 
     @Override
@@ -139,14 +121,6 @@ public class MainActivity extends AppCompatActivity {
                         null);
             }
         });
-
-        adDiagnostics = new TextView(this);
-        adDiagnostics.setTextColor(Color.DKGRAY);
-        adDiagnostics.setTextSize(10);
-        adDiagnostics.setPadding(dp(8), dp(4), dp(8), dp(4));
-        adDiagnostics.setText("AdMob: initializing...");
-        root.addView(adDiagnostics, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
