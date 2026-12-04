@@ -73,6 +73,7 @@ public class MainActivity extends AppCompatActivity {
     private long lastInterstitialAt = 0L;
     private NativeAd currentNativeAd;
     private TextView adDiagnostics;
+    private boolean adDiagnosticDialogShown = false;
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private static final int INSTALL_PERMISSION_REQUEST = 7301;
     private long pendingDownloadId = -1L;
@@ -94,6 +95,16 @@ public class MainActivity extends AppCompatActivity {
             if (adDiagnostics != null) {
                 adDiagnostics.setText("AdMob: " + message);
                 adDiagnostics.setVisibility(View.VISIBLE);
+            }
+            if (message != null && message.toLowerCase(java.util.Locale.US).contains("failed:")
+                    && !adDiagnosticDialogShown && !isFinishing() && !isDestroyed()) {
+                adDiagnosticDialogShown = true;
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Repo2APK ad loading problem")
+                        .setMessage(message + "\n\nThis diagnostic helps identify why AdMob is not showing ads. Please note the error code and message.")
+                        .setPositiveButton("OK", (dialog, which) -> dialog.dismiss())
+                        .setOnDismissListener(dialog -> adDiagnosticDialogShown = false)
+                        .show();
             }
         });
     }
@@ -129,9 +140,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        root.addView(webView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
         adDiagnostics = new TextView(this);
         adDiagnostics.setTextColor(Color.DKGRAY);
         adDiagnostics.setTextSize(10);
@@ -139,6 +147,9 @@ public class MainActivity extends AppCompatActivity {
         adDiagnostics.setText("AdMob: initializing...");
         root.addView(adDiagnostics, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        root.addView(webView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         nativeAdSlot = new FrameLayout(this);
         root.addView(nativeAdSlot, new LinearLayout.LayoutParams(
